@@ -340,7 +340,10 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
   };
 
   /** A lane-a registration whose receipt carries `idtimestamp`. */
-  async function laneRegistration(idtimestamp: bigint) {
+  async function laneRegistration(
+    idtimestamp: bigint,
+    receiptSigner?: Es256Signer,
+  ) {
     const signer = await jwkSigner();
     const signed = await signStatement(
       {
@@ -352,7 +355,7 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
     );
     const receipt = await receiptFor(
       await statementEntryDigest(signed.statement),
-      signer,
+      receiptSigner ?? signer,
       idtimestamp,
     );
     const statusSelf = loadExchange(LANE_A_DIR, "status-self");
@@ -429,6 +432,21 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
     });
     expect(verified["problem"]?.code).toBe("entry_id_mismatch");
     expect(verified["entryId"]).toBeUndefined();
+  });
+
+  it("returns the verifier's verdict, not entry_id_mismatch, when verification already failed", async () => {
+    // A receipt signed by another key and carrying another idtimestamp: the
+    // verifier refuses it, and that verdict is what the caller needs.
+    const { call, signed } = await laneRegistration(
+      0x0202020202020202n,
+      await jwkSigner("other-log-key.jwk.json"),
+    );
+    await call("check_registration", { entryDigest: signed.entryDigest });
+    const verified = await call("verify_registration", {
+      entryDigest: signed.entryDigest,
+    });
+    expect(verified["problem"]).toBeUndefined();
+    expect((verified["result"] as Structured)["ok"]).toBe(false);
   });
 });
 

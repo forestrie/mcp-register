@@ -734,7 +734,9 @@ export function makeVerifyRegistrationTool(deps: ResolvedDeps) {
       // ok:true must not vouch for an entry id the receipt contradicts: the
       // receipt's ts-leaf-data is the authority on the idtimestamp (D1,
       // D10.5), and canopy's entry id is idtimestamp ‖ mmrIndex.
-      const fromReceipt = receiptEntryId(receipt);
+      // A verifier refusal is returned as it is: the stage, reason and
+      // answers are what the caller needs, and it vouches for nothing.
+      const fromReceipt = result.ok ? receiptEntryId(receipt) : undefined;
       if (
         fromReceipt !== undefined &&
         fromReceipt !== record.entryId.toLowerCase()
