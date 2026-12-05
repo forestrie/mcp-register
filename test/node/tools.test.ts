@@ -240,6 +240,20 @@ describe("register_statement and check_registration", () => {
     expect(replay.callsTo("POST", registerUrl)).toHaveLength(1);
   });
 
+  it("refuses a rootLogId with a non-zero high half before any request", async () => {
+    const { call, replay } = await connect({
+      signer: await jwkSigner(),
+      exchanges: [],
+    });
+    const out = await call("register_statement", {
+      payload: payloadArg,
+      contentType: "application/json",
+      rootLogId: `${"0".repeat(31)}1${c.rootLogId.replace(/-/g, "")}`,
+    });
+    expect(out["problem"]?.code).toBe("invalid_input");
+    expect(replay.calls).toEqual([]);
+  });
+
   it("refuses a grant naming another key before any request", async () => {
     const { call, replay } = await connect({
       signer: await jwkSigner(),

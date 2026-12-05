@@ -359,6 +359,18 @@ describe("register_grant, relay mode (no payer configured)", () => {
     expect(ledgerLines()).toEqual([]);
   });
 
+  it("refuses a rootLogId with a non-zero high half before any request", async () => {
+    const { call, endpoint, replay } = await connect();
+    await issue(call);
+    const out = await call("register_grant", {
+      logId: pg.childLogId,
+      rootLogId: `${"0".repeat(31)}1${pg.rootLogId.replace(/-/g, "")}`,
+    });
+    expect(out["problem"]?.code).toBe("invalid_input");
+    expect(endpoint.posts).toEqual([]);
+    expect(replay.calls).toEqual([]);
+  });
+
   it("sends a padded rootLogId as the dashed UUID, so a UUID retry is not refused", async () => {
     const { call, endpoint } = await connect();
     await issue(call);
