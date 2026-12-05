@@ -97,7 +97,7 @@ You never handle signature bytes. Pass the payload; the server signs with its lo
 
 5. Verify. Call verify_registration and report every one of the four answers exactly as returned, with the trust root it used. For what each root can and cannot answer, use the audit prompt.
 
-6. Keep. Tell the user the entry-digest, the entry id, and the paths of the signed statement and the receipt. With a trust root, those let anyone re-verify offline with @forestrie/mcp-verify, without this server or Forestrie.`;
+6. Keep. Tell the user the entry-digest, the entry id, and the paths of the signed statement and the receipt. Re-verifying offline with @forestrie/mcp-verify, without this server or Forestrie, needs the statement, the receipt and a trust root; the entry id only locates the receipt.`;
 }
 
 export function auditPromptText(args: {
