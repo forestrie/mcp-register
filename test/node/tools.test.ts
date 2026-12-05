@@ -384,8 +384,17 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
       signed.statement,
     );
 
+    // The server gets the same key but cannot sign: verify_registration is
+    // read-only, and the receipt above was signed by the test, not by it.
+    const verifyOnly: Es256Signer = {
+      description: signer.description,
+      publicKeyXY: () => signer.publicKeyXY(),
+      sign: async () => {
+        throw new Error("verify_registration must not sign");
+      },
+    };
     const out = await connect({
-      signer,
+      signer: verifyOnly,
       exchanges: [statusSelf, receiptSelf],
     });
     return { ...out, signed, receipt, statusSelf };
