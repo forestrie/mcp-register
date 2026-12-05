@@ -225,6 +225,21 @@ describe("register_statement and check_registration", () => {
     expect(replay.remaining()).toBe(0);
   });
 
+  it("sends a padded rootLogId as the dashed UUID canopy's route takes", async () => {
+    const hex = c.rootLogId.replace(/-/g, "");
+    const { call, replay } = await connect({
+      signer: await jwkSigner(),
+      exchanges: [ex("register-303")],
+    });
+    const reg = await call("register_statement", {
+      payload: payloadArg,
+      contentType: "application/json",
+      rootLogId: `0x${"0".repeat(32)}${hex}`,
+    });
+    expect(reg["problem"]).toBeUndefined();
+    expect(replay.callsTo("POST", registerUrl)).toHaveLength(1);
+  });
+
   it("refuses a grant naming another key before any request", async () => {
     const { call, replay } = await connect({
       signer: await jwkSigner(),

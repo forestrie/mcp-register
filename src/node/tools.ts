@@ -27,6 +27,7 @@ import {
 import { base64ToBytes, bytesToBase64 } from "../core/base64.js";
 import { toHex } from "../core/hex.js";
 import { MAX_STATEMENT_BYTES } from "../core/limits.js";
+import { toScrapiLogId } from "@forestrie/mcp-resolve";
 import { logIdProblem } from "../core/log-id.js";
 import {
   readReceiptResponse,
@@ -460,19 +461,22 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
           "baseUrl",
           "FORESTRIE_BASE_URL",
         );
-      const rootLogId = args.rootLogId ?? deps.env["FORESTRIE_ROOT_LOG_ID"];
-      if (!rootLogId)
+      const rootLogIdInput =
+        args.rootLogId ?? deps.env["FORESTRIE_ROOT_LOG_ID"];
+      if (!rootLogIdInput)
         return missingInput(
           "register_statement",
           "rootLogId",
           "FORESTRIE_ROOT_LOG_ID",
         );
-      const rootLogIdProblem = logIdProblem(rootLogId);
+      const rootLogIdProblem = logIdProblem(rootLogIdInput);
       if (rootLogIdProblem !== undefined)
         return problemResult("register_statement", {
           code: "invalid_input",
           message: `rootLogId: ${rootLogIdProblem}`,
         });
+      // canopy's routes take the dashed UUID only.
+      const rootLogId = toScrapiLogId(rootLogIdInput);
       // Inputs first: a refused path must fail before anything else runs.
       const payload = readBytes(args.payload as BytesInput, "payload", deps);
       const grant = await resolveGrant(args.grant, deps);

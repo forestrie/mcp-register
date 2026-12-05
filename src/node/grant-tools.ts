@@ -19,6 +19,7 @@ import { NetError, fetchReceipt } from "@forestrie/mcp-resolve/net";
 import { base64ToBytes, bytesToBase64 } from "../core/base64.js";
 import { inspectGrant, type GrantView } from "../core/grant.js";
 import { toHex } from "../core/hex.js";
+import { toScrapiLogId } from "@forestrie/mcp-resolve";
 import { logIdProblem } from "../core/log-id.js";
 
 function hexToBytes(hex: string): Uint8Array {
@@ -352,20 +353,22 @@ function registerGrant(
       args.baseUrl ?? record.baseUrl ?? deps.env["FORESTRIE_BASE_URL"];
     if (!baseUrl)
       return missingInput("register_grant", "baseUrl", "FORESTRIE_BASE_URL");
-    const rootLogId =
+    const rootLogIdInput =
       args.rootLogId ?? record.rootLogId ?? deps.env["FORESTRIE_ROOT_LOG_ID"];
-    if (!rootLogId)
+    if (!rootLogIdInput)
       return missingInput(
         "register_grant",
         "rootLogId",
         "FORESTRIE_ROOT_LOG_ID",
       );
-    const rootLogIdProblem = logIdProblem(rootLogId);
+    const rootLogIdProblem = logIdProblem(rootLogIdInput);
     if (rootLogIdProblem !== undefined)
       return problemResult("register_grant", {
         code: "invalid_input",
         message: `rootLogId: ${rootLogIdProblem}`,
       });
+    // canopy's routes take the dashed UUID only; save and compare that form.
+    const rootLogId = toScrapiLogId(rootLogIdInput);
     if (
       (record.baseUrl !== undefined && record.baseUrl !== baseUrl) ||
       (record.rootLogId !== undefined && record.rootLogId !== rootLogId)

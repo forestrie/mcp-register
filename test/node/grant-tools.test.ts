@@ -359,6 +359,23 @@ describe("register_grant, relay mode (no payer configured)", () => {
     expect(ledgerLines()).toEqual([]);
   });
 
+  it("sends a padded rootLogId as the dashed UUID, so a UUID retry is not refused", async () => {
+    const { call, endpoint } = await connect();
+    await issue(call);
+    const hex = pg.rootLogId.replace(/-/g, "");
+    const first = await call("register_grant", {
+      logId: pg.childLogId,
+      rootLogId: `${"0".repeat(32)}${hex}`,
+    });
+    expect(first["state"]).toBe("payment_required");
+    const again = await call("register_grant", {
+      logId: pg.childLogId,
+      rootLogId: pg.rootLogId,
+    });
+    expect(again["problem"]).toBeUndefined();
+    expect(endpoint.posts).toHaveLength(2);
+  });
+
   it("resumes on a retry carrying X-PAYMENT from the caller's own wallet, and the stub facilitator admits it", async () => {
     const { call, endpoint } = await connect();
     await issue(call);
