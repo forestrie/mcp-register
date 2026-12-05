@@ -1,21 +1,21 @@
 {
   "generatedBy": "generate.mjs",
   "files": {
-    "PROVENANCE.md": "9deaccdcf834f5f973b2f40164d06aed4bbfdc92f21599340a99dcb927fb9a9d",
+    "PROVENANCE.md": "cd1a9a09a1153006d2be0b3bcb4072c82502bcfe105be8eed44fcab52f9624dd",
     "authority-key.jwk.json": "71f1d6fc3a46f8d972c9f63f56c1ebcddbc67ce28a65be3af4b3d344f7d9c2d7",
     "certificate-200.body": "a89de069c008e9b069c4f04fa5a99c82bcf866d20cb5d29e4b7f97adeb370c41",
     "certificate-200.meta.json": "94374f316f039a37d4a77c715ddb61dc5ca5bad0660f6568a2b9a7a8324b2880",
     "coordinates.json": "38fc7928843ca39b3506b04a288a326bad5ba0834477eee3075bb3363261b22f",
-    "grant-other-key.cose": "9d7b09a13745a711ea9d99a645b50edd6a1441a2cc849bafcb83f988c4052532",
-    "grant.cose": "4f1de47c2626e4eac934f8b7865f5ebbfcebbe3ec95da81e6ff3bc61ca85413a",
+    "grant-other-key.cose": "c08ae44d214b4902e693ca22f14a707f0b3fcea2904ff479b1f3c95f7d7e01e2",
+    "grant.cose": "3578a72363c63e17121daca784317955b586e0260419acee7a2e624b9312a7e3",
     "log-key.jwk.json": "864d60a45b246efb221a013169c39ca8a8c2e8bc069b58991e19287d635b1b88",
     "other-log-key.jwk.json": "6a5617611b147c60e2fff3607215bfd5efa9ae2125e37d751da2a0d44b61b874",
     "pending-empty.body": "2b1f3e3f74e37dc779b5e86b08e9dde1782bf49d4ed0c3c3846f1d5697658df0",
     "pending-empty.meta.json": "8e94ac746eeaa1f079203ec803009458ad64d0493aab2e5832e89b62cf7b4fa0",
-    "pending-standing-bad-voucher.body": "fccf516d818ebf22c21c8c86d031708beeb8a748055ff085365acd4fb9932e8f",
-    "pending-standing-bad-voucher.meta.json": "62531c14c13c6b66f8a9632ad108b66a420619b865bb30a1dfc8ae694dd67cd2",
-    "pending-standing.body": "9f63cf12d5b5da2aea71ccee47be29080494237d5f59af6c3e437053329bd074",
-    "pending-standing.meta.json": "cf1ea15d8492411c87e2a45d64afc2c9470dd00907343c73c7fd24ca309b9236",
+    "pending-standing-bad-voucher.body": "6864bf526169311e696c4c1d86b09ed04ff27443b4c7f19e4a3d766ce531a30e",
+    "pending-standing-bad-voucher.meta.json": "21484ee59b1a29c2e4de2b88152519fc96e4680b307766740f6275b39fb09fdc",
+    "pending-standing.body": "d8db95c164ff3b361bc3b87414d2fc4bfe5549754492922251b951b8a0fbd74e",
+    "pending-standing.meta.json": "eb779feceb4ec72825ecede4ba82b3751bc00542617f296679b8fa6504f83390",
     "prepare-201.body": "1701c2ba4f77d815b67175454f31c4950caa1eceb2e696caf86bbd1d688ec8b5",
     "prepare-201.meta.json": "ab244476507de4cb8db3d0008940ed68bdc87e1f1a6596c240d3a8d8d69c405b",
     "prepare-403.body": "5eeaf1c5b407961ea3c573a04395fd6c6f776abf014769cb0096466bde83c813",
@@ -29,10 +29,10 @@
     "register-403.meta.json": "3723b8d3cf1b622f70d3caa8efbc987ab8ef00653ac83175e6da856a653e7856",
     "registrar-key.jwk.json": "ef34ef2370dfef9fb2183a635ddb88ab66412185faa6dab7916f51ce2287b059",
     "sealer-delegate-key.jwk.json": "d7c229a785b891e735296aa286ad1213f49bc99701806c95060b0e14fd8ac432",
-    "standing-entry.json": "815b7999501bacbc47efcbfb960edc98d5e5dfd045c12afaf8f49fff89dd60be",
+    "standing-entry.json": "91ea6e4db2c87776ea8ec176b1a01ce8156cb2cd3482d80457f7508b306542bb",
     "status-pending.meta.json": "00ade2a9aa9be3741712cb0d51d1db78b375d3394e7901b75797d21534b96e4a",
     "status-sequenced.meta.json": "9605a56a03b0bfa3dc5898fe5c4e2d0bc61b0923888f215a8adbd384facb6785",
-    "voucher-bad.cose": "e9b51f6970dd3730b36b8b7a04840643517d3eb04ca34fa392d53b78632d745c",
-    "voucher.cose": "99671bfb1dbf1280f8ba681d9418a7d49bd0dea332ef2d4149791f6cfc15e850"
+    "voucher-bad.cose": "0d01859f9d0b9165a96c6a4d7e01f7e0afcf60a17bebc7a0917957fa770270ce",
+    "voucher.cose": "4927620fa8f2a83f3db19cea981ad5148e0ecab6a4a7b925fad15c4130d8e730"
   }
 }

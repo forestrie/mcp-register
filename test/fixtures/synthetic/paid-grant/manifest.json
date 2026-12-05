@@ -1,9 +1,9 @@
 {
   "generatedBy": "generate.mjs",
   "files": {
-    "PROVENANCE.md": "68361326b392dc10ab40d1ed0b092be80169d72d674858c06c9947938a8c999a",
-    "authority-grant-free.cose": "7e03797ca26a1d77186828a580222bd5a77b123825e5a580ce0a34dd0f286dc6",
-    "authority-grant.cose": "51c7e6527207557d924931c077ec5ba3b8c3de2eacb5be1094f6c031f5711ce3",
+    "PROVENANCE.md": "3d2aefbe73b276b8f7b75b298470ff5880db9517f7fdf38b1f30550e6b5c328c",
+    "authority-grant-free.cose": "45dddf03955cf2816d89b93997db2bc0743a5aa738785f8258d54c66acfd8159",
+    "authority-grant.cose": "963ecf7bf2d97c015d81bf0e0b857c1b61d7e0f03304579a8ba8ebf925285dd9",
     "authority-key.jwk.json": "c96e0d8ce0e38241f41ce88ac8d4f1a602d751a695c29d559db541b74d760947",
     "coordinates.json": "41b824a41863a09833c7d6551857ddb023f4be29452f13c30e12fa6a7493c842",
     "grant-receipt-200.body": "d727494d1592665a3ca6a3452369991f6d9cfdc16fb91bb6ff8f2867f9ebb3fd",

@@ -10,5 +10,5 @@
   "bodyFile": "pending-standing-bad-voucher.body",
   "bodyBytes": 456,
   "note": "As pending-standing, but the voucher is signed by a different key.",
-  "bodySha256": "fccf516d818ebf22c21c8c86d031708beeb8a748055ff085365acd4fb9932e8f"
+  "bodySha256": "6864bf526169311e696c4c1d86b09ed04ff27443b4c7f19e4a3d766ce531a30e"
 }

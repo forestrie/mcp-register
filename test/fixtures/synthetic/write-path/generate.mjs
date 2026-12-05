@@ -31,12 +31,18 @@ import {
   COSE_ALG_ES256,
   encodeCborDeterministic,
   encodeCoseSign1Raw,
-  encodeGrantPayloadV0Canonical,
-  encodeProblemDetailsCbor,
+  encodeGrantPayload,
   encodeSigStructure,
   uuidToBytes,
   verifyDelegateKeyVoucher,
 } from "@forestrie/encoding";
+import { grantCommitmentHashFromGrant } from "@forestrie/receipt-verify";
+
+/** RFC 9457 problem details as canopy serves them: a string-keyed CBOR map
+ *  (`@forestrie/encoding` no longer ships an encoder for it). */
+function encodeProblemDetailsCbor(fields) {
+  return encodeCborDeterministic(new Map(Object.entries(fields)));
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -151,14 +157,17 @@ async function signSign1(privateKey, payload, unprotected) {
   return encodeCoseSign1Raw(protectedBytes, unprotected, payload, sig);
 }
 
-/** The completed-grant credential: payload = sha256(grant CBOR). */
+/** The grant credential in the draft -01 form (protocol ADR-0072 D3): the
+ *  grant's payload-form fields at -65538, payload their inner hash, and no
+ *  idtimestamp (-65537 is retired; a receipt's ts-leaf-data carries it). */
 async function grantCredential(authorityKey, grantFields) {
-  const grantCbor = encodeGrantPayloadV0Canonical(grantFields);
-  const unprotected = new Map([
-    [-65538, grantCbor],
-    [-65537, fromHex(COORDINATES.idtimestampHex)],
-  ]);
-  return signSign1(authorityKey.privateKey, await sha256(grantCbor), unprotected);
+  const grantCbor = encodeGrantPayload(grantFields);
+  const unprotected = new Map([[-65538, grantCbor]]);
+  return signSign1(
+    authorityKey.privateKey,
+    await grantCommitmentHashFromGrant(grantFields),
+    unprotected,
+  );
 }
 
 function dataLogGrantFields(xy) {
@@ -488,8 +497,9 @@ published test keys: never trust, register, grant to, or sign with them.
 
 - \`grant.cose\`, \`grant-other-key.cose\`: Forestrie-Grant credentials,
   untagged COSE Sign1, protected \`{1: -7}\`, unprotected
-  \`{-65538: <grant CBOR>, -65537: <8-byte idtimestamp>}\`, payload
-  \`sha256(grant CBOR)\`, signed by the authority key. The grant is a data-log
+  \`{-65538: <grant fields, keys 1 to 6>}\`, payload the inner hash of those
+  fields (protocol ADR-0072 D3; no idtimestamp, label -65537 is retired),
+  signed by the authority key. The grant is a data-log
   creation grant: flags byte 3 = 0x03 (GF_CREATE|GF_EXTEND), byte 7 = 0x02
   (GF_DATA_LOG), \`logId\` ${COORDINATES.dataLogId} under
   \`ownerLogId\` ${COORDINATES.ownerLogId}, \`grantData\` the 64-byte x‖y of the

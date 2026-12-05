@@ -19,6 +19,7 @@ import { NetError, fetchReceipt } from "@forestrie/mcp-resolve/net";
 import { base64ToBytes, bytesToBase64 } from "../core/base64.js";
 import { inspectGrant, type GrantView } from "../core/grant.js";
 import { toHex } from "../core/hex.js";
+import { logIdProblem } from "../core/log-id.js";
 
 function hexToBytes(hex: string): Uint8Array {
   const h = hex.replace(/^0x/, "");
@@ -137,7 +138,7 @@ export const registerGrantInputShape = {
 export function makeIssueGrantTool(deps: ResolvedDeps) {
   return (args: Args<typeof issueGrantInputShape>) =>
     guardHandler("issue_grant", async () => {
-      const parent = resolveGrant(
+      const parent = await resolveGrant(
         args.parentGrant,
         deps,
         "FORESTRIE_AUTHORITY_GRANT",
@@ -226,12 +227,12 @@ interface Located {
 }
 
 /** The grant this call is about: a stored one by logId, or one supplied. */
-function locate(
+async function locate(
   args: Args<typeof registerGrantInputShape>,
   deps: ResolvedDeps,
-): Located | ToolResult {
+): Promise<Located | ToolResult> {
   if (args.grant !== undefined) {
-    const supplied = resolveGrant(args.grant, deps)!;
+    const supplied = (await resolveGrant(args.grant, deps))!;
     const bytes = base64ToBytes(supplied.b64);
     const logId = supplied.view.logId;
     if (args.logId !== undefined && args.logId !== logId)
@@ -280,7 +281,7 @@ function locate(
       code: "corrupt_record",
       message: `grant ${args.logId} has a record but no grant.cose`,
     });
-  return { record, grant, view: inspectGrant(grant) };
+  return { record, grant, view: await inspectGrant(grant) };
 }
 
 function decodeHeaderJson(value: string, what: string): unknown {
@@ -338,7 +339,7 @@ function registerGrant(
   deps: ResolvedDeps,
 ): Promise<ToolResult> {
   return guardHandler("register_grant", async () => {
-    const located = locate(args, deps);
+    const located = await locate(args, deps);
     if ("content" in located) return located;
     const { record, grant } = located;
     const store = deps.grants;
@@ -359,6 +360,12 @@ function registerGrant(
         "rootLogId",
         "FORESTRIE_ROOT_LOG_ID",
       );
+    const rootLogIdProblem = logIdProblem(rootLogId);
+    if (rootLogIdProblem !== undefined)
+      return problemResult("register_grant", {
+        code: "invalid_input",
+        message: `rootLogId: ${rootLogIdProblem}`,
+      });
     if (
       (record.baseUrl !== undefined && record.baseUrl !== baseUrl) ||
       (record.rootLogId !== undefined && record.rootLogId !== rootLogId)
@@ -373,7 +380,7 @@ function registerGrant(
       "parent.cose",
     );
     if (args.parentGrant !== undefined || parent === undefined) {
-      const p = resolveGrant(
+      const p = await resolveGrant(
         args.parentGrant,
         deps,
         "FORESTRIE_AUTHORITY_GRANT",
@@ -674,7 +681,7 @@ async function advance(
         reason: receipt.reason,
       },
     );
-  const completed = completeGrant(grant, receipt.receipt, record.entryId!);
+  const completed = completeGrant(grant, receipt.receipt);
   record.state = "complete";
   record.completedAt = deps.now().toISOString();
   store.save(record, {

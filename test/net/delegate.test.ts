@@ -19,7 +19,7 @@ const certUrl = `${c.coordinatorUrl}/api/delegations/certificate`;
 
 const grantBytes = wp("grant.cose");
 const grantB64 = bytesToBase64(grantBytes);
-const grant = inspectGrant(grantBytes);
+const grant = await inspectGrant(grantBytes);
 
 function input(extra: Record<string, unknown> = {}) {
   const sleeps: number[] = [];

@@ -45,7 +45,7 @@ and in every Ethereum tutorial. Never fund it: anything sent to it is taken.
   R = 3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f, flags byte 3 = 0x0f
   (GF_CREATE|GF_EXTEND|GF_DERIVED|GF_CHILD_PAYMENT_REQUIRED), byte 7 = 0x01
   (GF_AUTH_LOG), `grantData` the authority key's x‖y, signed by the
-  principal. Its receipt (396) is a placeholder.
+  principal. Its receipt (the one entry of the array at 394) is a placeholder.
 - `authority-grant-free.cose`: the same without the payment flags
   (byte 3 = 0x03).
 

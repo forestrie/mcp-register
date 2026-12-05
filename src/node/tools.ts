@@ -27,6 +27,7 @@ import {
 import { base64ToBytes, bytesToBase64 } from "../core/base64.js";
 import { toHex } from "../core/hex.js";
 import { MAX_STATEMENT_BYTES } from "../core/limits.js";
+import { logIdProblem } from "../core/log-id.js";
 import {
   readReceiptResponse,
   readRegisterResponse,
@@ -119,10 +120,12 @@ export const BaseUrlSchema = z
     "the canopy SCRAPI base URL; falls back to FORESTRIE_BASE_URL — never defaulted by the package itself",
   );
 
-const ContentHashSchema = z
+const EntryDigestSchema = z
   .string()
   .regex(/^[0-9a-f]{64}$/)
-  .describe("the content hash register_statement returned (64 lowercase hex)");
+  .describe(
+    "the entry-digest register_statement returned (64 lowercase hex): the data-hash of the signed statement's COSE envelope, which is also canopy's status id",
+  );
 
 const KeyRoleSchema = z
   .enum(["log", "authority"])
@@ -167,11 +170,11 @@ export const registerStatementInputShape = {
 };
 
 export const checkRegistrationInputShape = {
-  contentHash: ContentHashSchema,
+  entryDigest: EntryDigestSchema,
 };
 
 export const verifyRegistrationInputShape = {
-  contentHash: ContentHashSchema,
+  entryDigest: EntryDigestSchema,
   knownAccumulator: bytesInput(
     "optional: a known accumulator (e.g. from @forestrie/mcp-resolve's fetch_accumulator) to verify against instead of this server's own log key",
   ).optional(),
@@ -365,11 +368,11 @@ export function readBytes(
 
 /** A grant from a tool argument or FORESTRIE_GRANT: inline base64, or a path
  *  to a file of raw COSE bytes or of base64 text. */
-export function resolveGrant(
+export async function resolveGrant(
   explicit: string | undefined,
   deps: ResolvedDeps,
   envVar = "FORESTRIE_GRANT",
-): ResolvedGrant | undefined {
+): Promise<ResolvedGrant | undefined> {
   const raw = explicit ?? deps.env[envVar];
   if (raw === undefined || raw.trim() === "") return undefined;
   let bytes: Uint8Array;
@@ -397,7 +400,7 @@ export function resolveGrant(
   } else {
     bytes = decodeBase64Text(raw, "grant");
   }
-  return { b64: bytesToBase64(bytes), view: inspectGrant(bytes) };
+  return { b64: bytesToBase64(bytes), view: await inspectGrant(bytes) };
 }
 
 export function decodeBase64Text(text: string, what: string): Uint8Array {
@@ -464,9 +467,15 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
           "rootLogId",
           "FORESTRIE_ROOT_LOG_ID",
         );
+      const rootLogIdProblem = logIdProblem(rootLogId);
+      if (rootLogIdProblem !== undefined)
+        return problemResult("register_statement", {
+          code: "invalid_input",
+          message: `rootLogId: ${rootLogIdProblem}`,
+        });
       // Inputs first: a refused path must fail before anything else runs.
       const payload = readBytes(args.payload as BytesInput, "payload", deps);
-      const grant = resolveGrant(args.grant, deps);
+      const grant = await resolveGrant(args.grant, deps);
       if (!grant)
         return missingInput("register_statement", "grant", "FORESTRIE_GRANT");
 
@@ -499,9 +508,9 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
 
       // Save first: once the request leaves, canopy may hold the statement
       // even if we never see its answer, and a retry would sign a different
-      // one. The content hash names it either way.
+      // one. The entry-digest names it either way.
       const record: RegistrationRecord = {
-        contentHash: signed.contentHash,
+        entryDigest: signed.entryDigest,
         state: "signed",
         baseUrl,
         rootLogId,
@@ -513,8 +522,8 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
       };
       deps.store.saveStatement(record, signed.statement);
       const saved = {
-        contentHash: record.contentHash,
-        statementPath: deps.store.statementPath(record.contentHash),
+        entryDigest: record.entryDigest,
+        statementPath: deps.store.statementPath(record.entryDigest),
       };
 
       let res;
@@ -532,7 +541,7 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
         if (!(err instanceof NetError)) throw err;
         return problemResult("register_statement", {
           code: err.code,
-          message: `${err.message}. The request may or may not have reached canopy; the signed statement is saved, so call check_registration with ${record.contentHash} before registering again`,
+          message: `${err.message}. The request may or may not have reached canopy; the signed statement is saved, so call check_registration with ${record.entryDigest} before registering again`,
           ...saved,
         });
       }
@@ -548,7 +557,7 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
       record.acceptedAt = res.at;
       deps.store.saveRecord(record);
       return ok(
-        `registered: accepted by canopy for log ${record.logId}, content hash ${record.contentHash}. Not yet sequenced: call check_registration with that content hash${outcome.retryAfterSeconds !== undefined ? ` in about ${outcome.retryAfterSeconds}s` : ""}.`,
+        `registered: accepted by canopy for log ${record.logId}, entry-digest ${record.entryDigest}. Not yet sequenced: call check_registration with that entry-digest${outcome.retryAfterSeconds !== undefined ? ` in about ${outcome.retryAfterSeconds}s` : ""}.`,
         {
           ...record,
           ...saved,
@@ -566,14 +575,14 @@ export function makeRegisterStatementTool(deps: ResolvedDeps) {
 export function makeCheckRegistrationTool(deps: ResolvedDeps) {
   return (args: Args<typeof checkRegistrationInputShape>) =>
     guardHandler("check_registration", async () => {
-      const record = deps.store.load(args.contentHash);
+      const record = deps.store.load(args.entryDigest);
       const paths = {
-        statementPath: deps.store.statementPath(record.contentHash),
-        receiptPath: deps.store.receiptPath(record.contentHash),
+        statementPath: deps.store.statementPath(record.entryDigest),
+        receiptPath: deps.store.receiptPath(record.entryDigest),
       };
       if (
         record.sealedAt !== undefined &&
-        deps.store.readReceipt(record.contentHash)
+        deps.store.readReceipt(record.entryDigest)
       )
         return ok(
           `sealed: entry ${record.entryId}; receipt at ${paths.receiptPath}`,
@@ -592,7 +601,7 @@ export function makeCheckRegistrationTool(deps: ResolvedDeps) {
             record.baseUrl,
             record.rootLogId,
             record.logId,
-            record.contentHash,
+            record.entryDigest,
           );
         const res = await getRegistrationStatus(
           { statusUrl },
@@ -617,7 +626,7 @@ export function makeCheckRegistrationTool(deps: ResolvedDeps) {
               : `pending: not yet sequenced; check again in ${status.retryAfterSeconds}s`,
             {
               state: "pending",
-              contentHash: record.contentHash,
+              entryDigest: record.entryDigest,
               retryAfterSeconds: status.retryAfterSeconds,
               firstPendingAt: record.firstPendingAt,
               ...(stale ? { stale: true } : {}),
@@ -653,13 +662,13 @@ export function makeCheckRegistrationTool(deps: ResolvedDeps) {
           {
             state: "awaiting_seal",
             reason: receipt.reason,
-            contentHash: record.contentHash,
+            entryDigest: record.entryDigest,
             entryId: record.entryId,
             massifHeight: record.massifHeight,
             receiptUrl,
           },
         );
-      deps.store.saveReceipt(record.contentHash, receipt.receipt);
+      deps.store.saveReceipt(record.entryDigest, receipt.receipt);
       record.sealedAt = res.at;
       deps.store.saveRecord(record);
       return ok(
@@ -679,14 +688,14 @@ export function makeCheckRegistrationTool(deps: ResolvedDeps) {
 export function makeVerifyRegistrationTool(deps: ResolvedDeps) {
   return (args: Args<typeof verifyRegistrationInputShape>) =>
     guardHandler("verify_registration", async () => {
-      const record = deps.store.load(args.contentHash);
-      const receipt = deps.store.readReceipt(record.contentHash);
+      const record = deps.store.load(args.entryDigest);
+      const receipt = deps.store.readReceipt(record.entryDigest);
       if (receipt === undefined || record.entryId === undefined)
         return problemResult("verify_registration", {
           code: "not_sealed",
-          message: `registration ${record.contentHash} has no receipt yet: call check_registration until it reports sealed`,
+          message: `registration ${record.entryDigest} has no receipt yet: call check_registration until it reports sealed`,
         });
-      const statement = deps.store.readStatement(record.contentHash);
+      const statement = deps.store.readStatement(record.entryDigest);
 
       let trust: TrustRoot;
       let rootFrom: string;
@@ -710,14 +719,13 @@ export function makeVerifyRegistrationTool(deps: ResolvedDeps) {
       const result = await verifyFetched({
         kind: "payload",
         receipt,
-        payload: statement,
-        entryId: record.entryId,
+        statement,
         trust,
         rootProvenance: "supplied",
       });
-      const provenance = `statement and receipt from ${deps.store.dir(record.contentHash)}; receipt fetched from ${record.receiptUrl} at ${record.sealedAt}; root ${trust.root} from ${rootFrom}`;
+      const provenance = `statement and receipt from ${deps.store.dir(record.entryDigest)}; receipt fetched from ${record.receiptUrl} at ${record.sealedAt}; root ${trust.root} from ${rootFrom}`;
       return ok(summarizeFetched("verify_registration", result, provenance), {
-        contentHash: record.contentHash,
+        entryDigest: record.entryDigest,
         entryId: record.entryId,
         root: trust.root,
         rootFrom,
@@ -765,7 +773,7 @@ export function makeDelegateSealingTool(deps: ResolvedDeps) {
       const role: KeyRole = args.as ?? "log";
       const grantEnv =
         role === "authority" ? "FORESTRIE_AUTHORITY_GRANT" : "FORESTRIE_GRANT";
-      const grant = resolveGrant(args.grant, deps, grantEnv);
+      const grant = await resolveGrant(args.grant, deps, grantEnv);
       if (!grant) return missingInput("delegate_sealing", "grant", grantEnv);
 
       const signer = await signerFor(deps, role)();

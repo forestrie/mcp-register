@@ -1,6 +1,6 @@
 /**
  * Where registrations are kept between tool calls:
- * `<home>/registrations/<contentHash>/{record.json, statement.cose, receipt.cose}`.
+ * `<home>/registrations/<entryDigest>/{record.json, statement.cose, receipt.cose}`.
  *
  * The statement and receipt live on disk so tools can hand back paths
  * rather than megabytes of base64, and so `@forestrie/mcp-verify` (which
@@ -10,14 +10,14 @@
  *
  * The signed statement is saved BEFORE it is sent (`state: "signed"`), so a
  * failure after canopy has accepted it never loses the handle: the status
- * URL is derived from the content hash, and check_registration can still
+ * URL is derived from the entry-digest, and check_registration can still
  * find it. Every filesystem failure is a `StoreError` with a code.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export interface RegistrationRecord {
-  contentHash: string;
+  entryDigest: string;
   /** "signed": saved, not (yet) known to be accepted. "accepted": canopy answered 303. */
   state: "signed" | "accepted";
   /** From canopy's 303; absent until accepted. */
@@ -65,8 +65,8 @@ function isRecord(v: unknown): v is RegistrationRecord {
   return (
     typeof r === "object" &&
     r !== null &&
-    typeof r.contentHash === "string" &&
-    HASH.test(r.contentHash) &&
+    typeof r.entryDigest === "string" &&
+    HASH.test(r.entryDigest) &&
     (r.state === "signed" || r.state === "accepted") &&
     typeof r.baseUrl === "string" &&
     typeof r.rootLogId === "string" &&
@@ -80,30 +80,30 @@ function isRecord(v: unknown): v is RegistrationRecord {
 export class RegistrationStore {
   constructor(readonly root: string) {}
 
-  dir(contentHash: string): string {
-    if (!HASH.test(contentHash))
+  dir(entryDigest: string): string {
+    if (!HASH.test(entryDigest))
       throw new StoreError(
         "unknown_registration",
-        `contentHash must be 64 lowercase hex characters (the sha256 register_statement returned)`,
+        `entryDigest must be 64 lowercase hex characters (the entry-digest register_statement returned)`,
       );
-    return join(this.root, "registrations", contentHash);
+    return join(this.root, "registrations", entryDigest);
   }
 
-  statementPath(contentHash: string): string {
-    return join(this.dir(contentHash), "statement.cose");
+  statementPath(entryDigest: string): string {
+    return join(this.dir(entryDigest), "statement.cose");
   }
 
-  receiptPath(contentHash: string): string {
-    return join(this.dir(contentHash), "receipt.cose");
+  receiptPath(entryDigest: string): string {
+    return join(this.dir(entryDigest), "receipt.cose");
   }
 
   saveStatement(record: RegistrationRecord, statement: Uint8Array): void {
     io(`cannot save the signed statement under ${this.root}`, () => {
-      mkdirSync(this.dir(record.contentHash), {
+      mkdirSync(this.dir(record.entryDigest), {
         recursive: true,
         mode: 0o700,
       });
-      writeFileSync(this.statementPath(record.contentHash), statement);
+      writeFileSync(this.statementPath(record.entryDigest), statement);
     });
     this.saveRecord(record);
   }
@@ -111,20 +111,20 @@ export class RegistrationStore {
   saveRecord(record: RegistrationRecord): void {
     io(`cannot save the registration record under ${this.root}`, () =>
       writeFileSync(
-        join(this.dir(record.contentHash), "record.json"),
+        join(this.dir(record.entryDigest), "record.json"),
         JSON.stringify(record, null, 2) + "\n",
       ),
     );
   }
 
-  saveReceipt(contentHash: string, receipt: Uint8Array): void {
+  saveReceipt(entryDigest: string, receipt: Uint8Array): void {
     io(`cannot save the receipt under ${this.root}`, () =>
-      writeFileSync(this.receiptPath(contentHash), receipt),
+      writeFileSync(this.receiptPath(entryDigest), receipt),
     );
   }
 
-  load(contentHash: string): RegistrationRecord {
-    const path = join(this.dir(contentHash), "record.json");
+  load(entryDigest: string): RegistrationRecord {
+    const path = join(this.dir(entryDigest), "record.json");
     let text: string;
     try {
       text = readFileSync(path, "utf8");
@@ -132,7 +132,7 @@ export class RegistrationStore {
       if ((err as NodeJS.ErrnoException).code === "ENOENT")
         throw new StoreError(
           "unknown_registration",
-          `no registration ${contentHash} in ${this.root}: register_statement records each registration there`,
+          `no registration ${entryDigest} in ${this.root}: register_statement records each registration there`,
         );
       throw new StoreError(
         "store_failed",
@@ -145,30 +145,30 @@ export class RegistrationStore {
     } catch {
       record = undefined;
     }
-    if (!isRecord(record) || record.contentHash !== contentHash)
+    if (!isRecord(record) || record.entryDigest !== entryDigest)
       throw new StoreError(
         "corrupt_record",
-        `${path} is not a registration record for ${contentHash}`,
+        `${path} is not a registration record for ${entryDigest}`,
       );
     return record;
   }
 
-  readStatement(contentHash: string): Uint8Array {
+  readStatement(entryDigest: string): Uint8Array {
     return io(
-      `cannot read the signed statement for ${contentHash}`,
-      () => new Uint8Array(readFileSync(this.statementPath(contentHash))),
+      `cannot read the signed statement for ${entryDigest}`,
+      () => new Uint8Array(readFileSync(this.statementPath(entryDigest))),
     );
   }
 
   /** The saved receipt, or `undefined` when there is none yet. */
-  readReceipt(contentHash: string): Uint8Array | undefined {
+  readReceipt(entryDigest: string): Uint8Array | undefined {
     try {
-      return new Uint8Array(readFileSync(this.receiptPath(contentHash)));
+      return new Uint8Array(readFileSync(this.receiptPath(entryDigest)));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw new StoreError(
         "store_failed",
-        `cannot read the receipt for ${contentHash}: ${(err as Error).message}`,
+        `cannot read the receipt for ${entryDigest}: ${(err as Error).message}`,
       );
     }
   }
