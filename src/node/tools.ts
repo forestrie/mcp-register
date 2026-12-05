@@ -19,6 +19,10 @@ import {
 } from "@forestrie/mcp-resolve";
 import type { TrustRoot } from "@forestrie/mcp-verify";
 import {
+  decodeInclusionReceipt,
+  readTsLeafData,
+} from "@forestrie/receipt-verify";
+import {
   GrantError,
   inspectGrant,
   statementGrantProblems,
@@ -727,6 +731,18 @@ export function makeVerifyRegistrationTool(deps: ResolvedDeps) {
         trust,
         rootProvenance: "supplied",
       });
+      // ok:true must not vouch for an entry id the receipt contradicts: the
+      // receipt's ts-leaf-data is the authority on the idtimestamp (D1,
+      // D10.5), and canopy's entry id is idtimestamp ‖ mmrIndex.
+      const fromReceipt = receiptEntryId(receipt);
+      if (
+        fromReceipt !== undefined &&
+        fromReceipt !== record.entryId.toLowerCase()
+      )
+        return problemResult("verify_registration", {
+          code: "entry_id_mismatch",
+          message: `canopy's entry id ${record.entryId} is not the receipt's own position ${fromReceipt} (idtimestamp ‖ mmrIndex); not vouching for it`,
+        });
       const provenance = `statement and receipt from ${deps.store.dir(record.entryDigest)}; receipt fetched from ${record.receiptUrl} at ${record.sealedAt}; root ${trust.root} from ${rootFrom}`;
       return ok(summarizeFetched("verify_registration", result, provenance), {
         entryDigest: record.entryDigest,
@@ -736,6 +752,21 @@ export function makeVerifyRegistrationTool(deps: ResolvedDeps) {
         result: result as unknown as Record<string, unknown>,
       });
     });
+}
+
+/** idtimestamp ‖ mmrIndex (16 hex digits each) of the receipt's single
+ *  proof, or `undefined` when it has none to read: the verifier's own verdict
+ *  already says what is wrong with such a receipt. */
+function receiptEntryId(receipt: Uint8Array): string | undefined {
+  try {
+    const proofs = decodeInclusionReceipt(receipt).proofs;
+    const proof = proofs.length === 1 ? proofs[0] : undefined;
+    if (proof === undefined) return undefined;
+    const hex = (n: bigint) => n.toString(16).padStart(16, "0");
+    return hex(readTsLeafData(proof.tsLeafData)) + hex(proof.mmrIndex);
+  } catch {
+    return undefined;
+  }
 }
 
 /* --------------------------- delegate_sealing --------------------------- */

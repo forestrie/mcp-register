@@ -58,6 +58,7 @@ export const RECEIPT_IDTIMESTAMP = 0x0202020202020202n;
 export async function receiptFor(
   entryDigest: Uint8Array,
   signer: Es256Signer,
+  idtimestamp: bigint = RECEIPT_IDTIMESTAMP,
 ): Promise<Uint8Array> {
   const hasher = new SubtleHasher();
   const filler = await leafValue(
@@ -69,7 +70,7 @@ export async function receiptFor(
   const leaf = await leafValue(
     hasher,
     1n,
-    encodeTsLeafData(RECEIPT_IDTIMESTAMP),
+    encodeTsLeafData(idtimestamp),
     entryDigest,
   );
   const peak = await includedRootChecked(hasher, 1n, leaf, [filler]);
@@ -85,7 +86,7 @@ export async function receiptFor(
       {
         mmrIndex: 1n,
         path: [filler],
-        tsLeafData: encodeTsLeafData(RECEIPT_IDTIMESTAMP),
+        tsLeafData: encodeTsLeafData(idtimestamp),
       },
     ],
     signature,

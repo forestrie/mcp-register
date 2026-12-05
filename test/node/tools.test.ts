@@ -325,7 +325,8 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
     receiptUrl: string;
   };
 
-  it("checks to sealed over the recorded status, then verifies the -01 receipt", async () => {
+  /** A lane-a registration whose receipt carries `idtimestamp`. */
+  async function laneRegistration(idtimestamp: bigint) {
     const signer = await jwkSigner();
     const signed = await signStatement(
       {
@@ -338,6 +339,7 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
     const receipt = await receiptFor(
       await statementEntryDigest(signed.statement),
       signer,
+      idtimestamp,
     );
     const statusSelf = loadExchange(LANE_A_DIR, "status-self");
     const receiptSelf = {
@@ -363,10 +365,17 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
       signed.statement,
     );
 
-    const { call, replay } = await connect({
+    const out = await connect({
       signer,
       exchanges: [statusSelf, receiptSelf],
     });
+    return { ...out, signed, receipt, statusSelf };
+  }
+
+  it("checks to sealed over the recorded status, then verifies the -01 receipt", async () => {
+    // canopy's entry id is idtimestamp ‖ mmrIndex (ADR-0072 D1, D10.5).
+    const { call, replay, signed, receipt, statusSelf } =
+      await laneRegistration(BigInt(`0x${lane.entryId.slice(0, 16)}`));
     const sealed = await call("check_registration", {
       entryDigest: signed.entryDigest,
     });
@@ -396,6 +405,16 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
       status: "not_answered_by_this_root",
     });
     expect(questions).toHaveProperty("append-authority");
+  });
+
+  it("refuses to vouch for an entry id the receipt contradicts", async () => {
+    const { call, signed } = await laneRegistration(0x0202020202020202n);
+    await call("check_registration", { entryDigest: signed.entryDigest });
+    const verified = await call("verify_registration", {
+      entryDigest: signed.entryDigest,
+    });
+    expect(verified["problem"]?.code).toBe("entry_id_mismatch");
+    expect(verified["entryId"]).toBeUndefined();
   });
 });
 
