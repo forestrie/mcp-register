@@ -17,7 +17,6 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { NetError, fetchReceipt } from "@forestrie/mcp-resolve/net";
 import { base64ToBytes, bytesToBase64 } from "../core/base64.js";
-import { decodeCoseSign1 } from "@forestrie/encoding";
 import { GrantError, inspectGrant, type GrantView } from "../core/grant.js";
 import { toHex } from "../core/hex.js";
 import { toScrapiLogId } from "@forestrie/mcp-resolve";
@@ -239,10 +238,9 @@ async function locate(
     // inspectGrant reads the unprotected header leniently; completeGrant's
     // merge does not. Refuse here what it could not complete, before the
     // grant is saved or sent.
-    if (decodeCoseSign1(bytes) === null)
-      throw new GrantError(
-        "the grant's COSE Sign1 is not deterministic CBOR (unprotected header keys out of order or duplicated), so its receipt could not be merged into it",
-      );
+    // The trial runs the operation itself, so what it cannot merge (not
+    // deterministic CBOR, a float, a byte-string map key) is refused.
+    completeGrant(bytes, new Uint8Array(0));
     const logId = supplied.view.logId;
     if (args.logId !== undefined && args.logId !== logId)
       throw new InputError(

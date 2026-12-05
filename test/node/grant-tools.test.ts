@@ -919,30 +919,39 @@ describe("register_grant follows an accepted grant to its receipt", () => {
     expect(other["problem"]).toMatchObject({ code: "invalid_input" });
   });
 
-  it("refuses a supplied grant whose unprotected header is not deterministic CBOR", async () => {
-    const { call } = await connect({ gated: false });
-    const issued = await issue(call);
-    // Same grant with an extra unprotected pair listed before -65538: key
-    // order -65539, -65538 is not bytewise-ascending, so strict decoders
-    // (completeGrant's merge) refuse it though the lenient inspect accepts.
-    const good = base64ToBytes(issued["grantBase64"] as string);
-    expect(good[5]).toBe(0xa1);
-    const bad = new Uint8Array([
-      ...good.slice(0, 5),
-      0xa2,
-      0x3a,
-      0x00,
-      0x01,
-      0x00,
-      0x02,
-      0x80,
-      ...good.slice(6),
-    ]);
-    const out = await call("register_grant", {
-      grant: bytesToBase64(bad),
-    });
-    expect(out["problem"]).toMatchObject({ code: "invalid_grant" });
-  });
+  it.each([
+    {
+      why: "keys out of order (-65539 before -65538)",
+      pair: [0x3a, 0x00, 0x01, 0x00, 0x02, 0x80],
+    },
+    { why: "a float value", pair: [0x01, 0xf9, 0x3e, 0x00] },
+    {
+      why: "a nested map keyed by a byte string",
+      pair: [0x01, 0xa1, 0x41, 0x00, 0x00],
+    },
+  ])(
+    "refuses a supplied grant it could not complete: $why",
+    async ({ pair }) => {
+      const { call, endpoint } = await connect({ gated: false });
+      const issued = await issue(call);
+      // Same grant with one extra unprotected pair listed before -65538.
+      // The lenient inspect accepts it; completeGrant's merge cannot.
+      const good = base64ToBytes(issued["grantBase64"] as string);
+      expect(good[5]).toBe(0xa1);
+      const bad = new Uint8Array([
+        ...good.slice(0, 5),
+        0xa2,
+        ...pair,
+        ...good.slice(6),
+      ]);
+      const posts = endpoint.posts.length;
+      const out = await call("register_grant", {
+        grant: bytesToBase64(bad),
+      });
+      expect(out["problem"]).toMatchObject({ code: "invalid_grant" });
+      expect(endpoint.posts.length).toBe(posts);
+    },
+  );
 });
 
 /* ------------------------------- keys ----------------------------------- */

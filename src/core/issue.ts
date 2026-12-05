@@ -185,10 +185,16 @@ export function completeGrant(
   grant: Uint8Array,
   receipt: Uint8Array,
 ): Uint8Array {
-  return mergeUnprotectedIntoCoseSign1(
-    grant,
-    new Map<number, unknown>([[HEADER_RECEIPTS, [receipt]]]),
-  );
+  try {
+    return mergeUnprotectedIntoCoseSign1(
+      grant,
+      new Map<number, unknown>([[HEADER_RECEIPTS, [receipt]]]),
+    );
+  } catch (err) {
+    throw new GrantError(
+      `the grant could not be completed with its receipt: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 }
 
 /** The grant v0 CBOR a grant carries at unprotected -65538: its content. */
