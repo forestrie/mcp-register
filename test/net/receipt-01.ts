@@ -59,6 +59,7 @@ export async function receiptFor(
   entryDigest: Uint8Array,
   signer: Es256Signer,
   idtimestamp: bigint = RECEIPT_IDTIMESTAMP,
+  mmrIndex: 1n | 3n = 1n,
 ): Promise<Uint8Array> {
   const hasher = new SubtleHasher();
   const filler = await leafValue(
@@ -69,11 +70,14 @@ export async function receiptFor(
   );
   const leaf = await leafValue(
     hasher,
-    1n,
+    mmrIndex,
     encodeTsLeafData(idtimestamp),
     entryDigest,
   );
-  const peak = await includedRootChecked(hasher, 1n, leaf, [filler]);
+  // Index 1 pairs with node 0 under peak 2; index 3 with node 4 under node
+  // 5, then with node 2 under peak 6.
+  const path = mmrIndex === 1n ? [filler] : [filler, filler];
+  const peak = await includedRootChecked(hasher, mmrIndex, leaf, path);
   const signature = normalizeEs256SignatureLowS(
     await signer.sign(
       encodeSigStructure(PROTECTED_HEADER, new Uint8Array(0), peak),
@@ -84,8 +88,8 @@ export async function receiptFor(
     extras: new Map(),
     proofs: [
       {
-        mmrIndex: 1n,
-        path: [filler],
+        mmrIndex,
+        path,
         tsLeafData: encodeTsLeafData(idtimestamp),
       },
     ],

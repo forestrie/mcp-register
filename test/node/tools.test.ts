@@ -343,6 +343,7 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
   async function laneRegistration(
     idtimestamp: bigint,
     receiptSigner?: Es256Signer,
+    mmrIndex: 1n | 3n = 1n,
   ) {
     const signer = await jwkSigner();
     const signed = await signStatement(
@@ -357,6 +358,7 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
       await statementEntryDigest(signed.statement),
       receiptSigner ?? signer,
       idtimestamp,
+      mmrIndex,
     );
     const statusSelf = loadExchange(LANE_A_DIR, "status-self");
     const receiptSelf = {
@@ -432,6 +434,21 @@ describe("a recorded registration's read side, over a run-time -01 receipt", () 
     });
     expect(verified["problem"]?.code).toBe("entry_id_mismatch");
     expect(verified["entryId"]).toBeUndefined();
+  });
+
+  it("refuses to vouch for an entry id whose mmrIndex the receipt contradicts", async () => {
+    // The lane's idtimestamp, but the receipt's proof sits at index 3 where
+    // canopy's entry id ends in index 1.
+    const { call, signed } = await laneRegistration(
+      BigInt(`0x${lane.entryId.slice(0, 16)}`),
+      undefined,
+      3n,
+    );
+    await call("check_registration", { entryDigest: signed.entryDigest });
+    const verified = await call("verify_registration", {
+      entryDigest: signed.entryDigest,
+    });
+    expect(verified["problem"]?.code).toBe("entry_id_mismatch");
   });
 
   it("returns the verifier's verdict, not entry_id_mismatch, when verification already failed", async () => {
