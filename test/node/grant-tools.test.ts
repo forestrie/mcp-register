@@ -918,6 +918,31 @@ describe("register_grant follows an accepted grant to its receipt", () => {
     });
     expect(other["problem"]).toMatchObject({ code: "invalid_input" });
   });
+
+  it("refuses a supplied grant whose unprotected header is not deterministic CBOR", async () => {
+    const { call } = await connect({ gated: false });
+    const issued = await issue(call);
+    // Same grant with an extra unprotected pair listed before -65538: key
+    // order -65539, -65538 is not bytewise-ascending, so strict decoders
+    // (completeGrant's merge) refuse it though the lenient inspect accepts.
+    const good = base64ToBytes(issued["grantBase64"] as string);
+    expect(good[5]).toBe(0xa1);
+    const bad = new Uint8Array([
+      ...good.slice(0, 5),
+      0xa2,
+      0x3a,
+      0x00,
+      0x01,
+      0x00,
+      0x02,
+      0x80,
+      ...good.slice(6),
+    ]);
+    const out = await call("register_grant", {
+      grant: bytesToBase64(bad),
+    });
+    expect(out["problem"]).toMatchObject({ code: "invalid_grant" });
+  });
 });
 
 /* ------------------------------- keys ----------------------------------- */
