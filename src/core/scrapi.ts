@@ -5,7 +5,7 @@
  * `scrapi/query-registration-status.ts`, `scrapi/resolve-receipt.ts`):
  *
  *  - `POST /register/{R}/entries` answers 303 with `Location` = the
- *    transient status URL `…/logs/{R}/{T}/entries/{sha256(statement)}`.
+ *    transient status URL `…/logs/{R}/{T}/entries/{entry-digest}`.
  *  - The status URL answers 303 to itself (`Retry-After`) until the entry is
  *    sequenced, then 303 to the permanent receipt URL
  *    `…/logs/{R}/{T}/{massifHeight}/entries/{entryId}/receipt`.

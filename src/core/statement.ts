@@ -20,6 +20,7 @@ import {
   type CoseProtectedHeaderOptions,
 } from "@forestrie/encoding";
 import { MAX_STATEMENT_BYTES } from "./limits.js";
+import { statementEntryDigest } from "@forestrie/receipt-verify";
 import { sha256, toHex } from "./hex.js";
 import type { Es256Signer } from "./signer.js";
 
@@ -46,8 +47,13 @@ export interface SignStatementInput {
 
 export interface SignedStatement {
   statement: Uint8Array;
-  /** sha256 of the statement: the id in canopy's status URL. */
-  contentHash: string;
+  /**
+   * The statement's entry-digest, 64 hex: the data-hash of its COSE envelope
+   * (protocol ADR-0072 D2). It is canopy's status id, the id in the status
+   * URL and in `Location`, and the handle this package keys a registration
+   * by. It is not a hash of the raw bytes.
+   */
+  entryDigest: string;
   kid: Uint8Array;
   issuer: string;
   subject: string;
@@ -125,7 +131,7 @@ export async function signStatement(
 
   return {
     statement,
-    contentHash: toHex(await sha256(statement)),
+    entryDigest: toHex(await statementEntryDigest(statement)),
     kid,
     issuer,
     subject,

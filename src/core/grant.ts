@@ -3,7 +3,9 @@
  *
  * The credential canopy takes as `Authorization: Forestrie-Grant <base64>`
  * is the completed grant: a COSE Sign1 transparent statement carrying the
- * grant at unprotected label -65538 and its inclusion receipt at 396.
+ * grant's payload-form fields at unprotected label -65538 (the signed
+ * payload is their inner hash) and its one receipt in the array at 394
+ * (protocol ADR-0072 D3, D5).
  * `decodeForestrieGrantCose` (`@forestrie/receipt-verify`) is the decoder
  * canopy's own verifier uses.
  *
@@ -49,10 +51,12 @@ export interface GrantView {
   requiresChildPayment: boolean;
 }
 
-export function inspectGrant(credential: Uint8Array): GrantView {
-  let decoded: ReturnType<typeof decodeForestrieGrantCose>;
+export async function inspectGrant(
+  credential: Uint8Array,
+): Promise<GrantView> {
+  let decoded: Awaited<ReturnType<typeof decodeForestrieGrantCose>>;
   try {
-    decoded = decodeForestrieGrantCose(credential);
+    decoded = await decodeForestrieGrantCose(credential);
   } catch (err) {
     throw new GrantError(
       `not a Forestrie-Grant (a completed grant COSE Sign1 with the grant at unprotected label -65538): ${(err as Error).message}`,

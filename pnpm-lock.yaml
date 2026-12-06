@@ -9,20 +9,20 @@ importers:
   .:
     dependencies:
       '@forestrie/delegation-cose':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.9.0
+        version: 0.9.0
       '@forestrie/encoding':
+        specifier: 0.17.0
+        version: 0.17.0
+      '@forestrie/mcp-resolve':
+        specifier: 0.6.0
+        version: 0.6.0
+      '@forestrie/mcp-verify':
         specifier: 0.10.0
         version: 0.10.0
-      '@forestrie/mcp-resolve':
-        specifier: 0.5.0
-        version: 0.5.0
-      '@forestrie/mcp-verify':
-        specifier: 0.8.1
-        version: 0.8.1
       '@forestrie/receipt-verify':
-        specifier: 3.3.0
-        version: 3.3.0
+        specifier: 5.0.0
+        version: 5.0.0
       '@modelcontextprotocol/sdk':
         specifier: 1.30.0
         version: 1.30.0(zod@4.6.6)
@@ -34,8 +34,11 @@ importers:
         version: 4.6.6
     devDependencies:
       '@forestrie/grant-builder':
-        specifier: 0.5.2
-        version: 0.5.2
+        specifier: 0.7.0
+        version: 0.7.0
+      '@forestrie/merklelog':
+        specifier: 0.8.0
+        version: 0.8.0
       '@types/node':
         specifier: ^22.14.0
         version: 22.20.5
@@ -228,33 +231,33 @@ packages:
   '@forestrie/chain-rpc@0.3.0':
     resolution: {integrity: sha512-HLLu2EiIJ5sfEtyNwK7f8lCfJQBzZd/BiTZk7lMLwQe4EAA8Ju/RvqqmDyKgf2VqlsnCZi4oJoR6gzVOTmIxDg==}
 
-  '@forestrie/delegation-cose@0.5.0':
-    resolution: {integrity: sha512-YPG2A47w4rgbvyiNmvfNXYH9NbD7eWEta0rpl3jS6+CIQs46Mqrc7CSA8SLhhx1GnV37H+uQvsYFeDSdimTNMQ==}
+  '@forestrie/delegation-cose@0.9.0':
+    resolution: {integrity: sha512-APBIpQEGa8CXRhcWhcayLG+XV+Z1DeJbI9zh/jc860l+hdj2/iL+4d2ndppiGrqV2ibCyVxx327wQ0kU11L5Tw==}
 
-  '@forestrie/encoding@0.10.0':
-    resolution: {integrity: sha512-3/nPSy654HmcLOwFgKbxXzMlzy6cWmqqR6FKJnGIrOTBWyP1U5jddFtrCOCRp7BPBJLHL1dfOtbWQs2ITB7yYw==}
+  '@forestrie/encoding@0.17.0':
+    resolution: {integrity: sha512-4WTaln6deGlLzT4FbMx0YJiDI6i7J93goIJrS4vr0dYXWNLHYnhU2TuiYpm60hprzHveLm7DCXGRt6AiszFXXg==}
 
-  '@forestrie/grant-builder@0.5.2':
-    resolution: {integrity: sha512-V5Ny5HER2ZGBzxP1+CZj0gpQIsIjMlvu0MrMfDTAMp35eY1s9LehlYgjAULrGXIqGuEnbtOuSAD70mHAmczp3A==}
+  '@forestrie/grant-builder@0.7.0':
+    resolution: {integrity: sha512-qIhN7Zzgv7+W54dwi6ZQ4Jc+Q0PzPz2Pg3+Qjz3q6NASteA3LY0tloOLrw6hfss9kia8UG67truV/4/kvynSvQ==}
 
-  '@forestrie/mcp-resolve@0.5.0':
-    resolution: {integrity: sha512-tKYmJpAq3Odl6aFFOpLHOX7fUKptxg4WwJW0QULFonmPSssRyWS5xO033e6QbBfWANt4y+RrgCAOiIrVp8hEjg==}
+  '@forestrie/mcp-resolve@0.6.0':
+    resolution: {integrity: sha512-/pVavvQP1QcKlO1wMWiEYTVIe8/xyN8MvPFz2Hzxx5Tth7eAmacFwLpu7YZvUkfSU1QVtmA8OG+FEOxKcI7dsA==}
     engines: {node: '>=20.11.0'}
     hasBin: true
 
-  '@forestrie/mcp-verify@0.8.1':
-    resolution: {integrity: sha512-X7XBNUZIUNmQSsSsWSqJiN9QzilKYGxKFiEx7Wh0wydKiYcvLUBwMZU086WkS3fIm2FEH3bh45HNbESxgscRdw==}
+  '@forestrie/mcp-verify@0.10.0':
+    resolution: {integrity: sha512-/sD4I+LuAesEG5E9CJU/HDa7RM3mUOyM3wx8AdH6YB5MVgSADEcXc2UCy6awLkik+NZM2Xape6SEzXWGRt8x8g==}
     engines: {node: '>=20.11.0'}
     hasBin: true
 
-  '@forestrie/merklelog@0.6.0':
-    resolution: {integrity: sha512-evgeqgiCEFNFN4rre9RQPV9gPJ9tPIOsVpVoUKlsMPStHntTp5BYD+18nRU+Vntva5nYvBq2zgEdK85/W7K0YA==}
+  '@forestrie/merklelog@0.8.0':
+    resolution: {integrity: sha512-6CvsA+RYF3lxMyJm183l3WgxuDnacaB6AeUS7rlu44ecZS9K4CXiZs8YcpmJnttm/SsLxbPQ3g5tOdzhZ57H2A==}
 
-  '@forestrie/receipt-verify@3.3.0':
-    resolution: {integrity: sha512-hj4e/8CfmfKGBbubcIRmIVIcz78HemiEgtpRdXT2+VDBQKqgrV1qwL4/OWRH7Hl8qx8qqzPFzZ3+zbIs43lUGg==}
+  '@forestrie/receipt-verify@5.0.0':
+    resolution: {integrity: sha512-JfaGqpZr+aeR/vriViP49YeQeEJ9LQIpHwMH2RK1QEtOjoypxzpDDb1/iGE2lUVdG5D81JLdvA37+KNFVI1qaQ==}
 
-  '@forestrie/scrapi-client@0.2.5':
-    resolution: {integrity: sha512-DkEiLEMJs1EqqaJz08ApQzvngeBENvYy6pvPiGJOuB+iJnjl5Xcknb2HTi0lYjRA0DGogk24sY0R8avXF6kFcA==}
+  '@forestrie/scrapi-client@0.2.6':
+    resolution: {integrity: sha512-aYB2qSqTzc3mv3zp6on2V308F7bEkDce1HnhtZTVeHbVmU1pAMU6vEOwyYsv85UzRgdquNBYDxfpDEJpc6q3bQ==}
 
   '@hono/node-server@2.1.4':
     resolution: {integrity: sha512-2g1qeHl4BduwDn6L8nkAvDrPUWPMlkQ//a5NhP/zIyaXKMjZNRV+cG9Csu+BiJFf6+68pqzjf4Hi5sJGKHuS1g==}
@@ -1209,29 +1212,29 @@ snapshots:
 
   '@forestrie/chain-rpc@0.3.0': {}
 
-  '@forestrie/delegation-cose@0.5.0':
+  '@forestrie/delegation-cose@0.9.0':
     dependencies:
-      '@forestrie/encoding': 0.10.0
+      '@forestrie/encoding': 0.17.0
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
 
-  '@forestrie/encoding@0.10.0':
+  '@forestrie/encoding@0.17.0':
     dependencies:
       '@noble/curves': 1.9.7
 
-  '@forestrie/grant-builder@0.5.2':
+  '@forestrie/grant-builder@0.7.0':
     dependencies:
-      '@forestrie/encoding': 0.10.0
+      '@forestrie/encoding': 0.17.0
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
 
-  '@forestrie/mcp-resolve@0.5.0':
+  '@forestrie/mcp-resolve@0.6.0':
     dependencies:
       '@forestrie/chain-rpc': 0.3.0
-      '@forestrie/encoding': 0.10.0
-      '@forestrie/mcp-verify': 0.8.1
-      '@forestrie/receipt-verify': 3.3.0
-      '@forestrie/scrapi-client': 0.2.5
+      '@forestrie/encoding': 0.17.0
+      '@forestrie/mcp-verify': 0.10.0
+      '@forestrie/receipt-verify': 5.0.0
+      '@forestrie/scrapi-client': 0.2.6
       '@modelcontextprotocol/sdk': 1.30.0(zod@4.6.6)
       '@noble/hashes': 1.8.0
       zod: 4.6.6
@@ -1239,30 +1242,29 @@ snapshots:
       - '@cfworker/json-schema'
       - supports-color
 
-  '@forestrie/mcp-verify@0.8.1':
+  '@forestrie/mcp-verify@0.10.0':
     dependencies:
-      '@forestrie/encoding': 0.10.0
-      '@forestrie/merklelog': 0.6.0
-      '@forestrie/receipt-verify': 3.3.0
+      '@forestrie/encoding': 0.17.0
+      '@forestrie/receipt-verify': 5.0.0
       '@modelcontextprotocol/sdk': 1.30.0(zod@4.6.6)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
       - supports-color
 
-  '@forestrie/merklelog@0.6.0': {}
+  '@forestrie/merklelog@0.8.0': {}
 
-  '@forestrie/receipt-verify@3.3.0':
+  '@forestrie/receipt-verify@5.0.0':
     dependencies:
       '@forestrie/chain-rpc': 0.3.0
-      '@forestrie/delegation-cose': 0.5.0
-      '@forestrie/encoding': 0.10.0
-      '@forestrie/merklelog': 0.6.0
+      '@forestrie/delegation-cose': 0.9.0
+      '@forestrie/encoding': 0.17.0
+      '@forestrie/merklelog': 0.8.0
       '@noble/hashes': 1.8.0
 
-  '@forestrie/scrapi-client@0.2.5':
+  '@forestrie/scrapi-client@0.2.6':
     dependencies:
-      '@forestrie/encoding': 0.10.0
+      '@forestrie/encoding': 0.17.0
 
   '@hono/node-server@2.1.4(hono@4.13.13)':
     dependencies:

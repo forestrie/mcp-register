@@ -17,8 +17,10 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { NetError, fetchReceipt } from "@forestrie/mcp-resolve/net";
 import { base64ToBytes, bytesToBase64 } from "../core/base64.js";
-import { inspectGrant, type GrantView } from "../core/grant.js";
+import { GrantError, inspectGrant, type GrantView } from "../core/grant.js";
 import { toHex } from "../core/hex.js";
+import { toScrapiLogId } from "@forestrie/mcp-resolve";
+import { logIdProblem } from "../core/log-id.js";
 
 function hexToBytes(hex: string): Uint8Array {
   const h = hex.replace(/^0x/, "");
@@ -137,7 +139,7 @@ export const registerGrantInputShape = {
 export function makeIssueGrantTool(deps: ResolvedDeps) {
   return (args: Args<typeof issueGrantInputShape>) =>
     guardHandler("issue_grant", async () => {
-      const parent = resolveGrant(
+      const parent = await resolveGrant(
         args.parentGrant,
         deps,
         "FORESTRIE_AUTHORITY_GRANT",
@@ -226,13 +228,19 @@ interface Located {
 }
 
 /** The grant this call is about: a stored one by logId, or one supplied. */
-function locate(
+async function locate(
   args: Args<typeof registerGrantInputShape>,
   deps: ResolvedDeps,
-): Located | ToolResult {
+): Promise<Located | ToolResult> {
   if (args.grant !== undefined) {
-    const supplied = resolveGrant(args.grant, deps)!;
+    const supplied = (await resolveGrant(args.grant, deps))!;
     const bytes = base64ToBytes(supplied.b64);
+    // inspectGrant reads the unprotected header leniently; completeGrant's
+    // merge does not. Refuse here what it could not complete, before the
+    // grant is saved or sent.
+    // The trial runs the operation itself, so what it cannot merge (not
+    // deterministic CBOR, a float, a byte-string map key) is refused.
+    completeGrant(bytes, new Uint8Array(0));
     const logId = supplied.view.logId;
     if (args.logId !== undefined && args.logId !== logId)
       throw new InputError(
@@ -280,7 +288,7 @@ function locate(
       code: "corrupt_record",
       message: `grant ${args.logId} has a record but no grant.cose`,
     });
-  return { record, grant, view: inspectGrant(grant) };
+  return { record, grant, view: await inspectGrant(grant) };
 }
 
 function decodeHeaderJson(value: string, what: string): unknown {
@@ -338,7 +346,7 @@ function registerGrant(
   deps: ResolvedDeps,
 ): Promise<ToolResult> {
   return guardHandler("register_grant", async () => {
-    const located = locate(args, deps);
+    const located = await locate(args, deps);
     if ("content" in located) return located;
     const { record, grant } = located;
     const store = deps.grants;
@@ -351,14 +359,22 @@ function registerGrant(
       args.baseUrl ?? record.baseUrl ?? deps.env["FORESTRIE_BASE_URL"];
     if (!baseUrl)
       return missingInput("register_grant", "baseUrl", "FORESTRIE_BASE_URL");
-    const rootLogId =
+    const rootLogIdInput =
       args.rootLogId ?? record.rootLogId ?? deps.env["FORESTRIE_ROOT_LOG_ID"];
-    if (!rootLogId)
+    if (!rootLogIdInput)
       return missingInput(
         "register_grant",
         "rootLogId",
         "FORESTRIE_ROOT_LOG_ID",
       );
+    const rootLogIdProblem = logIdProblem(rootLogIdInput);
+    if (rootLogIdProblem !== undefined)
+      return problemResult("register_grant", {
+        code: "invalid_input",
+        message: `rootLogId: ${rootLogIdProblem}`,
+      });
+    // canopy's routes take the dashed UUID only; save and compare that form.
+    const rootLogId = toScrapiLogId(rootLogIdInput);
     if (
       (record.baseUrl !== undefined && record.baseUrl !== baseUrl) ||
       (record.rootLogId !== undefined && record.rootLogId !== rootLogId)
@@ -373,7 +389,7 @@ function registerGrant(
       "parent.cose",
     );
     if (args.parentGrant !== undefined || parent === undefined) {
-      const p = resolveGrant(
+      const p = await resolveGrant(
         args.parentGrant,
         deps,
         "FORESTRIE_AUTHORITY_GRANT",
@@ -674,7 +690,7 @@ async function advance(
         reason: receipt.reason,
       },
     );
-  const completed = completeGrant(grant, receipt.receipt, record.entryId!);
+  const completed = completeGrant(grant, receipt.receipt);
   record.state = "complete";
   record.completedAt = deps.now().toISOString();
   store.save(record, {

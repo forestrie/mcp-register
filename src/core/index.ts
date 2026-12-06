@@ -10,6 +10,7 @@
  *
  */
 
+export { logIdProblem } from "./log-id.js";
 export {
   PACKAGE_VERSION,
   VERIFIER_VERSION,

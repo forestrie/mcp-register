@@ -44,9 +44,9 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   get_log_key:
     'Return the public half of one of this server\'s keys (ES256, 64 bytes x‖y, as hex, base64 and an SPKI PEM) and where it lives, creating it on first use. which: "log" (the default) is the key that owns your data log: a grant issuer names it in the grant\'s grantData, and a grant naming any other key cannot carry statements this server signs. which: "authority" is the requester\'s key that owns your authority log and signs the grants issue_grant makes. Never returns private key material.',
   register_statement:
-    "Sign a payload with the log key and register it under your Forestrie-Grant. Takes the payload bytes (inline base64 or a file path, up to canopy's 4 MiB statement limit) and its content type. The signed statement is saved before it is sent, so the returned content hash always names it, even if the request fails. A payload path may not point at the log key or inside this server's home. Registration is accepted, not yet sequenced: call check_registration next.",
+    "Sign a payload with the log key and register it under your Forestrie-Grant. Takes the payload bytes (inline base64 or a file path, up to canopy's 4 MiB statement limit) and its content type. The signed statement is saved before it is sent, so the returned entry-digest always names it, even if the request fails. A payload path may not point at the log key or inside this server's home. Registration is accepted, not yet sequenced: call check_registration next.",
   check_registration:
-    "One status check for a registration, by its content hash: pending (not yet sequenced; retry after the given seconds), awaiting_seal (sequenced, entry id known, receipt not yet sealed — sealing takes minutes, and never happens until delegate_sealing has run for the log), or sealed (the receipt is saved and its path returned). Any other answer from canopy is reported as a problem with its reason. canopy answers a statement it never received exactly like a pending one, so after ten minutes of pending this says so. Does not sleep; pace the retries yourself.",
+    "One status check for a registration, by its entry-digest: pending (not yet sequenced; retry after the given seconds), awaiting_seal (sequenced, entry id known, receipt not yet sealed — sealing takes minutes, and never happens until delegate_sealing has run for the log), or sealed (the receipt is saved and its path returned). Any other answer from canopy is reported as a problem with its reason. canopy answers a statement it never received exactly like a pending one, so after ten minutes of pending this says so. Does not sleep; pace the retries yourself.",
   verify_registration:
     "Verify a sealed registration's receipt over the statement you registered, with @forestrie/mcp-verify's verifier, and return its four-question answers unaltered. By default the trust root is this server's own log key, the root of your data log; verifying never creates a key. Pass a known accumulator (from @forestrie/mcp-resolve's fetch_accumulator) to use a root that can also answer split-view.",
   delegate_sealing:
@@ -93,18 +93,18 @@ You never handle signature bytes. Pass the payload; the server signs with its lo
 
 3. Register. Call register_statement with the payload and an accurate content type (application/json, text/plain, application/octet-stream, …). The signed statement may be up to 4 MiB. For anything larger, register a small manifest instead: a JSON document naming the artefact, its size and its sha-256 digest. The receipt then commits to the digest, and the artefact can live anywhere.
 
-4. Wait. Call check_registration with the content hash. pending: wait the suggested seconds and check again. awaiting_seal: the entry is sequenced; sealing typically takes minutes, so check about once a minute. sealed: the receipt is saved and its path returned.
+4. Wait. Call check_registration with the entry-digest. pending: wait the suggested seconds and check again. awaiting_seal: the entry is sequenced; sealing typically takes minutes, so check about once a minute. sealed: the receipt is saved and its path returned.
 
 5. Verify. Call verify_registration and report every one of the four answers exactly as returned, with the trust root it used. For what each root can and cannot answer, use the audit prompt.
 
-6. Keep. Tell the user the content hash, the entry id, and the paths of the signed statement and the receipt. With a trust root, those let anyone re-verify offline with @forestrie/mcp-verify, without this server or Forestrie.`;
+6. Keep. Tell the user the entry-digest, the entry id, and the paths of the signed statement and the receipt. Re-verifying offline with @forestrie/mcp-verify, without this server or Forestrie, needs the statement, the receipt and a trust root; the entry id only locates the receipt.`;
 }
 
 export function auditPromptText(args: {
-  contentHash?: string | undefined;
+  entryDigest?: string | undefined;
 }): string {
-  const which = args.contentHash?.trim()
-    ? `The registration to audit: content hash ${args.contentHash.trim()}.`
+  const which = args.entryDigest?.trim()
+    ? `The registration to audit: entry-digest ${args.entryDigest.trim()}.`
     : "Audit the registration the user names, or ask which.";
   return `Audit a Forestrie receipt: report which of the four trust questions it answers, and under which trust root. ${which}
 

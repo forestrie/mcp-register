@@ -290,7 +290,7 @@ export function createServer(deps: Deps = {}): McpServer {
       title: PROMPT_TITLES.audit,
       description: PROMPT_DESCRIPTIONS.audit,
       argsSchema: {
-        contentHash: z
+        entryDigest: z
           .string()
           .optional()
           .describe("the registration to audit (optional)"),

@@ -1,3 +1,4 @@
+import { statementEntryDigest } from "@forestrie/receipt-verify";
 import { createHash } from "node:crypto";
 import {
   decodeCborDeterministic,
@@ -60,7 +61,12 @@ describe("signStatement", () => {
         curve: "P-256",
       }),
     ).toBe(true);
-    expect(out.contentHash).toBe(sha(out.statement));
+    // The handle is the statement's entry-digest (the data-hash of its
+    // envelope, ADR-0072 D2), canopy's status id: not a hash of the raw bytes.
+    expect(out.entryDigest).toBe(
+      toHex(await statementEntryDigest(out.statement)),
+    );
+    expect(out.entryDigest).not.toBe(sha(out.statement));
     expect(out.kid).toEqual(kid);
     expect(out.issuer).toBe(toHex(kid));
     expect(out.subject).toBe(`sha-256:${sha(payload)}`);

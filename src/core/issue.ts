@@ -8,21 +8,28 @@
  * Forestrie runs no issuer.
  *
  * The bytes are the ES256 profile of `@forestrie/grant-builder`'s
- * `signGrantPayloadWithEs256Pem`, which univocity verifies
- * (`verifyCoseSign1ES256`), with the PEM replaced by the signer seam:
+ * `signGrantPayloadWithEs256Pem` (0.6.0), which univocity verifies
+ * (`verifyCoseSign1ES256`), with the PEM replaced by the signer seam; under
+ * draft -01 (protocol ADR-0072 D3) that is:
  *
  *  - untagged COSE Sign1, protected `{1: -7}` (wire `a10126`);
- *  - payload the 32-byte SHA-256 of the canonical grant v0 CBOR;
+ *  - payload the 32-byte inner hash of the grant's packed fields (logId32,
+ *    flags, maxHeight, minGrowth, ownerLogId32, grantData), which is also
+ *    the grant's entry-digest: the leaf a sealed grant commits. It is NOT
+ *    the SHA-256 of the grant CBOR, which matches no leaf;
  *  - signature over `["Signature1", protected, h'', payload]`, r‖s;
- *  - unprotected `{-65537: 8 zero bytes, -65538: grant v0 CBOR}`, in that
- *    canonical order.
+ *  - unprotected `{-65538: the grant's payload-form fields}`, and nothing
+ *    else: the idtimestamp is no longer attached (label -65537 is retired),
+ *    it rides in the receipt's ts-leaf-data.
  *
  * grant-builder itself is not imported: its index pulls in its node-only
- * PEM module, and this file is browser-safe.
+ * PEM module, and this file is browser-safe. The inner hash is taken with
+ * `@forestrie/receipt-verify`'s `grantCommitmentHashFromGrant`, the
+ * verifier's own form of the same hash, and `test/node/grant-tools.test.ts`
+ * pins the bytes to grant-builder's.
  *
- * Completing a grant merges the receipt (396) and the entry's idtimestamp
- * (-65537) into the unprotected header without re-signing, as forestrie-cli
- * `register-grant-complete.ts` does. The completed grant is the
+ * Completing a grant merges its one receipt, in the array at 394, into the
+ * unprotected header without re-signing. The completed grant is the
  * `Forestrie-Grant` credential register_statement and delegate_sealing take.
  */
 import {
@@ -30,20 +37,21 @@ import {
   appendCborText,
   decodeCoseSign1,
   encodeCborDeterministic,
-  encodeGrantPayloadV0Canonical,
+  encodeGrantPayload,
   mergeUnprotectedIntoCoseSign1,
   uuidToBytes,
+  type Grant,
 } from "@forestrie/encoding";
+import { grantCommitmentHashFromGrant } from "@forestrie/receipt-verify";
 import { GrantError, type GrantView } from "./grant.js";
-import { bytesEqual, sha256 } from "./hex.js";
+import { bytesEqual } from "./hex.js";
 import type { Es256Signer } from "./signer.js";
 
 const ES256_PROTECTED_HEADER = new Uint8Array([0xa1, 0x01, 0x26]);
-// CBOR negative-int keys (major type 1): -65537, then -65538.
-const CBOR_KEY_IDTIMESTAMP = [0x3a, 0x00, 0x01, 0x00, 0x00];
+// CBOR negative-int key (major type 1): -65538.
 const CBOR_KEY_FORESTRIE_GRANT_V0 = [0x3a, 0x00, 0x01, 0x00, 0x01];
-const HEADER_RECEIPT = 396;
-const HEADER_IDTIMESTAMP = -65537;
+/** The receipts of a transparent statement: an array, one in a grant. */
+const HEADER_RECEIPTS = 394;
 
 /** canopy's register-grant body key for the parent grant evidence. */
 const PARENT_GRANT_BODY_KEY = "parentGrant";
@@ -73,7 +81,8 @@ export interface IssueGrantInput {
 export interface IssuedGrant {
   /** The signed grant, untagged COSE Sign1. */
   grant: Uint8Array;
-  /** The canonical grant v0 CBOR that was signed (its SHA-256 is the payload). */
+  /** The grant's payload-form fields (keys 1 to 6); their inner hash is the
+   *  signed payload and the grant's entry-digest. */
   grantPayload: Uint8Array;
   flags: Uint8Array;
 }
@@ -106,15 +115,16 @@ export async function issueChildGrant(
     );
 
   const flags = dataLogCreateExtendFlags();
-  const grantPayload = encodeGrantPayloadV0Canonical({
+  const grant: Grant = {
     logId,
     ownerLogId,
     grant: flags,
     maxHeight: input.maxHeight,
     minGrowth: 0,
     grantData: input.grantData,
-  });
-  const payload = await sha256(grantPayload);
+  };
+  const grantPayload = encodeGrantPayload(grant);
+  const payload = await grantCommitmentHashFromGrant(grant);
 
   const sig: number[] = [0x84];
   appendCborText(sig, "Signature1");
@@ -129,9 +139,7 @@ export async function issueChildGrant(
 
   const out: number[] = [0x84];
   appendCborBstr(out, ES256_PROTECTED_HEADER);
-  out.push(0xa2);
-  out.push(...CBOR_KEY_IDTIMESTAMP);
-  appendCborBstr(out, new Uint8Array(8));
+  out.push(0xa1);
   out.push(...CBOR_KEY_FORESTRIE_GRANT_V0);
   appendCborBstr(out, grantPayload);
   appendCborBstr(out, payload);
@@ -171,28 +179,22 @@ export function registerGrantBody(parentGrant: Uint8Array): Uint8Array {
   );
 }
 
-const ENTRY_ID = /^[0-9a-f]{32}$/;
-
-/** Merge the sealed receipt and the entry's idtimestamp into the grant. */
+/** Merge the sealed receipt into the grant, as the one entry of the array at
+ *  394 (ADR-0072 D5). The idtimestamp is the receipt's own. */
 export function completeGrant(
   grant: Uint8Array,
   receipt: Uint8Array,
-  entryIdHex: string,
 ): Uint8Array {
-  if (!ENTRY_ID.test(entryIdHex))
-    throw new GrantError(
-      `entryId must be 32 lowercase hex (got ${entryIdHex})`,
+  try {
+    return mergeUnprotectedIntoCoseSign1(
+      grant,
+      new Map<number, unknown>([[HEADER_RECEIPTS, [receipt]]]),
     );
-  const idtimestamp = new Uint8Array(8);
-  for (let i = 0; i < 8; i++)
-    idtimestamp[i] = parseInt(entryIdHex.slice(i * 2, i * 2 + 2), 16);
-  return mergeUnprotectedIntoCoseSign1(
-    grant,
-    new Map<number, unknown>([
-      [HEADER_RECEIPT, receipt],
-      [HEADER_IDTIMESTAMP, idtimestamp],
-    ]),
-  );
+  } catch (err) {
+    throw new GrantError(
+      `the grant could not be completed with its receipt: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 }
 
 /** The grant v0 CBOR a grant carries at unprotected -65538: its content. */

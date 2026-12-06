@@ -24,11 +24,17 @@ import {
   COSE_ALG_ES256,
   encodeCborDeterministic,
   encodeCoseSign1Raw,
-  encodeGrantPayloadV0Canonical,
-  encodeProblemDetailsCbor,
+  encodeGrantPayload,
   encodeSigStructure,
   uuidToBytes,
 } from "@forestrie/encoding";
+import { grantCommitmentHashFromGrant } from "@forestrie/receipt-verify";
+
+/** RFC 9457 problem details as canopy serves them: a string-keyed CBOR map
+ *  (`@forestrie/encoding` no longer ships an encoder for it). */
+function encodeProblemDetailsCbor(fields) {
+  return encodeCborDeterministic(new Map(Object.entries(fields)));
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -124,15 +130,17 @@ async function authorityGrant(principal, authorityXY, childPaymentRequired) {
   // GF_CREATE|GF_EXTEND, plus GF_DERIVED|GF_CHILD_PAYMENT_REQUIRED (adr-0062).
   flags[3] = childPaymentRequired ? 0x0f : 0x03;
   flags[7] = 0x01; // GF_AUTH_LOG
-  const grantCbor = encodeGrantPayloadV0Canonical({
+  const grantFields = {
     logId: uuidToBytes(COORDINATES.authorityLogId),
     ownerLogId: uuidToBytes(COORDINATES.rootLogId),
     grant: flags,
     maxHeight: 0,
     minGrowth: 0,
     grantData: authorityXY,
-  });
-  const payload = await sha256(grantCbor);
+  };
+  const grantCbor = encodeGrantPayload(grantFields);
+  // The signed payload is the grant's inner hash (ADR-0072 D3).
+  const payload = await grantCommitmentHashFromGrant(grantFields);
   const protectedBytes = encodeCborDeterministic(
     new Map([[1, COSE_ALG_ES256]]),
   );
@@ -147,9 +155,12 @@ async function authorityGrant(principal, authorityXY, childPaymentRequired) {
     protectedBytes,
     new Map([
       [-65538, grantCbor],
-      [-65537, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 9])],
-      // The parent is a completed grant: its own receipt rides at 396.
-      [396, enc.encode("SYNTHETIC-PARENT-RECEIPT-NOT-A-REAL-COSE-RECEIPT\n")],
+      // The parent is a completed grant: its one receipt rides in the array
+      // at 394 (a placeholder: nothing here reads its contents).
+      [
+        394,
+        [enc.encode("SYNTHETIC-PARENT-RECEIPT-NOT-A-REAL-COSE-RECEIPT\n")],
+      ],
     ]),
     payload,
     sig,
@@ -408,7 +419,7 @@ and in every Ethereum tutorial. Never fund it: anything sent to it is taken.
   R = ${COORDINATES.rootLogId}, flags byte 3 = 0x0f
   (GF_CREATE|GF_EXTEND|GF_DERIVED|GF_CHILD_PAYMENT_REQUIRED), byte 7 = 0x01
   (GF_AUTH_LOG), \`grantData\` the authority key's x‖y, signed by the
-  principal. Its receipt (396) is a placeholder.
+  principal. Its receipt (the one entry of the array at 394) is a placeholder.
 - \`authority-grant-free.cose\`: the same without the payment flags
   (byte 3 = 0x03).
 

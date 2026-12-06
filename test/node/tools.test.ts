@@ -21,10 +21,13 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { verifyCoseSign1WithParsedKey } from "@forestrie/encoding";
+import { statementEntryDigest } from "@forestrie/receipt-verify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { base64ToBytes, bytesToBase64 } from "../../src/core/base64.js";
 import { toHex } from "../../src/core/hex.js";
+import { signStatement } from "../../src/core/statement.js";
 import type { Es256Signer } from "../../src/core/signer.js";
+import { receiptFor } from "../net/receipt-01.js";
 import { createServer } from "../../src/node/server.js";
 import { RegistrationStore } from "../../src/node/store.js";
 import {
@@ -178,7 +181,12 @@ describe("register_statement and check_registration", () => {
         curve: "P-256",
       }),
     ).toBe(true);
-    expect(reg["contentHash"]).toBe(sha256Hex(sent.body));
+    // The handle is the statement's entry-digest (ADR-0072 D2): canopy's
+    // status id, not a hash of the raw bytes.
+    expect(reg["entryDigest"]).toBe(
+      toHex(await statementEntryDigest(sent.body)),
+    );
+    expect(reg["entryDigest"]).not.toBe(sha256Hex(sent.body));
     expect(reg["statusUrl"]).toBe(statusUrl);
     expect(reg["logId"]).toBe(c.dataLogId);
     expect(reg["retryAfterSeconds"]).toBe(5);
@@ -187,15 +195,15 @@ describe("register_statement and check_registration", () => {
       sent.body,
     );
 
-    const hash = reg["contentHash"] as string;
-    const pending = await call("check_registration", { contentHash: hash });
+    const hash = reg["entryDigest"] as string;
+    const pending = await call("check_registration", { entryDigest: hash });
     expect(pending).toMatchObject({
       state: "pending",
-      contentHash: hash,
+      entryDigest: hash,
       retryAfterSeconds: 1,
     });
 
-    const awaiting = await call("check_registration", { contentHash: hash });
+    const awaiting = await call("check_registration", { entryDigest: hash });
     expect(awaiting).toMatchObject({
       state: "awaiting_seal",
       entryId: c.entryId,
@@ -203,7 +211,7 @@ describe("register_statement and check_registration", () => {
       receiptUrl,
     });
 
-    const sealed = await call("check_registration", { contentHash: hash });
+    const sealed = await call("check_registration", { entryDigest: hash });
     expect(sealed).toMatchObject({ state: "sealed", entryId: c.entryId });
     expect(new Uint8Array(readFileSync(sealed["receiptPath"]))).toEqual(
       ex("receipt-200").body,
@@ -211,10 +219,39 @@ describe("register_statement and check_registration", () => {
 
     // A sealed registration is answered from the store: no further request.
     const before = replay.calls.length;
-    const again = await call("check_registration", { contentHash: hash });
+    const again = await call("check_registration", { entryDigest: hash });
     expect(again["state"]).toBe("sealed");
     expect(replay.calls.length).toBe(before);
     expect(replay.remaining()).toBe(0);
+  });
+
+  it("sends a padded rootLogId as the dashed UUID canopy's route takes", async () => {
+    const hex = c.rootLogId.replace(/-/g, "");
+    const { call, replay } = await connect({
+      signer: await jwkSigner(),
+      exchanges: [ex("register-303")],
+    });
+    const reg = await call("register_statement", {
+      payload: payloadArg,
+      contentType: "application/json",
+      rootLogId: `0x${"0".repeat(32)}${hex}`,
+    });
+    expect(reg["problem"]).toBeUndefined();
+    expect(replay.callsTo("POST", registerUrl)).toHaveLength(1);
+  });
+
+  it("refuses a rootLogId with a non-zero high half before any request", async () => {
+    const { call, replay } = await connect({
+      signer: await jwkSigner(),
+      exchanges: [],
+    });
+    const out = await call("register_statement", {
+      payload: payloadArg,
+      contentType: "application/json",
+      rootLogId: `${"0".repeat(31)}1${c.rootLogId.replace(/-/g, "")}`,
+    });
+    expect(out["problem"]?.code).toBe("invalid_input");
+    expect(replay.calls).toEqual([]);
   });
 
   it("refuses a grant naming another key before any request", async () => {
@@ -253,7 +290,9 @@ describe("register_statement and check_registration", () => {
     expect(readFileSync(out["problem"].statementPath)).toEqual(
       Buffer.from(replay.calls[0]!.body),
     );
-    expect(out["problem"].contentHash).toBe(sha256Hex(replay.calls[0]!.body));
+    expect(out["problem"].entryDigest).toBe(
+      toHex(await statementEntryDigest(replay.calls[0]!.body)),
+    );
   });
 
   it("reports missing inputs without a request", async () => {
@@ -276,80 +315,104 @@ describe("register_statement and check_registration", () => {
       exchanges: [],
     });
     const out = await call("check_registration", {
-      contentHash: "0".repeat(64),
+      entryDigest: "0".repeat(64),
     });
     expect(out["problem"]).toMatchObject({ code: "unknown_registration" });
   });
 });
 
-describe("a real recorded registration (lane-a-0.5.0)", () => {
+describe("a recorded registration's read side, over a run-time -01 receipt", () => {
+  // The status and receipt exchanges are the real lane-a-0.5.0 recordings
+  // (their URLs, headers and the entry id in the redirect). The receipt body
+  // is not the recording: that one is a draft -00 receipt, which cannot
+  // verify under -01, and a -01 capture needs a lane that runs -01. So the
+  // statement is signed here by the test log key and a -01 receipt of
+  // inclusion for its entry-digest is built here, served at the real URL.
   const lane = JSON.parse(
     readFileSync(path.join(LANE_A_DIR, "coordinates.json"), "utf8"),
   ) as {
     baseUrl: string;
     bootstrapLogId: string;
     publicationsLogId: string;
-    contentHashSha256: string;
     entryId: string;
     massifHeight: number;
     receiptUrl: string;
   };
-  const laneKeyXY = base64ToBytes(
-    readFileSync(path.join(LANE_A_DIR, "log-key.xy.b64"), "utf8").trim(),
-  );
 
-  /** A signer that can only name the lane's key: verify must never sign. */
-  const verifyOnlySigner: Es256Signer = {
-    description: "lane-a-0.5.0 log key (public half only)",
-    publicKeyXY: async () => laneKeyXY.slice(),
-    sign: async () => {
-      throw new Error("verify_registration must not sign");
-    },
-  };
-
-  it("checks to sealed over the real status and receipt, then verifies", async () => {
+  /** A lane-a registration whose receipt carries `idtimestamp`. */
+  async function laneRegistration(
+    idtimestamp: bigint,
+    receiptSigner?: Es256Signer,
+    mmrIndex: 1n | 3n = 1n,
+  ) {
+    const signer = await jwkSigner();
+    const signed = await signStatement(
+      {
+        payload: new TextEncoder().encode("a statement for the lane"),
+        contentType: "application/json",
+        issuedAt: 1_700_000_000,
+      },
+      signer,
+    );
+    const receipt = await receiptFor(
+      await statementEntryDigest(signed.statement),
+      receiptSigner ?? signer,
+      idtimestamp,
+      mmrIndex,
+    );
     const statusSelf = loadExchange(LANE_A_DIR, "status-self");
-    const receiptSelf = loadExchange(
-      LANE_A_DIR,
-      "receipt-self",
-      "receipt-self.cbor",
-    );
-    const statement = new Uint8Array(
-      readFileSync(path.join(LANE_A_DIR, "statement.cose")),
-    );
-    expect(sha256Hex(statement)).toBe(lane.contentHashSha256);
+    const receiptSelf = {
+      ...loadExchange(LANE_A_DIR, "receipt-self", "receipt-self.cbor"),
+      body: receipt,
+    };
 
     const store = new RegistrationStore(home);
     store.saveStatement(
       {
-        contentHash: lane.contentHashSha256,
+        entryDigest: signed.entryDigest,
         state: "accepted",
         statusUrl: statusSelf.url,
         baseUrl: lane.baseUrl,
         rootLogId: lane.bootstrapLogId,
         logId: lane.publicationsLogId,
-        contentType: "application/cose",
-        issuer: "lane-a-0.5.0",
-        subject: "lane-a-0.5.0",
+        contentType: "application/json",
+        issuer: signed.issuer,
+        subject: signed.subject,
         signedAt: "2026-09-22T19:58:31Z",
         acceptedAt: "2026-09-22T19:58:32Z",
       },
-      statement,
+      signed.statement,
     );
 
-    const { call, replay } = await connect({
-      signer: verifyOnlySigner,
+    // The server gets the same key but cannot sign: verify_registration is
+    // read-only, and the receipt above was signed by the test, not by it.
+    const verifyOnly: Es256Signer = {
+      description: signer.description,
+      publicKeyXY: () => signer.publicKeyXY(),
+      sign: async () => {
+        throw new Error("verify_registration must not sign");
+      },
+    };
+    const out = await connect({
+      signer: verifyOnly,
       exchanges: [statusSelf, receiptSelf],
     });
+    return { ...out, signed, receipt, statusSelf };
+  }
+
+  it("checks to sealed over the recorded status, then verifies the -01 receipt", async () => {
+    // canopy's entry id is idtimestamp ‖ mmrIndex (ADR-0072 D1, D10.5).
+    const { call, replay, signed, receipt, statusSelf } =
+      await laneRegistration(BigInt(`0x${lane.entryId.slice(0, 16)}`));
     const sealed = await call("check_registration", {
-      contentHash: lane.contentHashSha256,
+      entryDigest: signed.entryDigest,
     });
     expect(sealed).toMatchObject({
       state: "sealed",
       entryId: lane.entryId,
       massifHeight: lane.massifHeight,
       receiptUrl: lane.receiptUrl,
-      receiptBytes: 438,
+      receiptBytes: receipt.length,
     });
     expect(replay.calls.map((x) => `${x.method} ${x.url}`)).toEqual([
       `GET ${statusSelf.url}`,
@@ -357,12 +420,10 @@ describe("a real recorded registration (lane-a-0.5.0)", () => {
     ]);
 
     const verified = await call("verify_registration", {
-      contentHash: lane.contentHashSha256,
+      entryDigest: signed.entryDigest,
     });
     expect(verified["root"]).toBe("known-log-key");
     expect(verified["entryId"]).toBe(lane.entryId);
-    // The verifier's answers pass through unaltered; see the console dump in
-    // the assertions below for what it returns on this lane.
     const result = verified["result"] as Structured;
     expect(result["ok"]).toBe(true);
     const questions = result["questions"] as Structured;
@@ -372,6 +433,46 @@ describe("a real recorded registration (lane-a-0.5.0)", () => {
       status: "not_answered_by_this_root",
     });
     expect(questions).toHaveProperty("append-authority");
+  });
+
+  it("refuses to vouch for an entry id the receipt contradicts", async () => {
+    const { call, signed } = await laneRegistration(0x0202020202020202n);
+    await call("check_registration", { entryDigest: signed.entryDigest });
+    const verified = await call("verify_registration", {
+      entryDigest: signed.entryDigest,
+    });
+    expect(verified["problem"]?.code).toBe("entry_id_mismatch");
+    expect(verified["entryId"]).toBeUndefined();
+  });
+
+  it("refuses to vouch for an entry id whose mmrIndex the receipt contradicts", async () => {
+    // The lane's idtimestamp, but the receipt's proof sits at index 3 where
+    // canopy's entry id ends in index 1.
+    const { call, signed } = await laneRegistration(
+      BigInt(`0x${lane.entryId.slice(0, 16)}`),
+      undefined,
+      3n,
+    );
+    await call("check_registration", { entryDigest: signed.entryDigest });
+    const verified = await call("verify_registration", {
+      entryDigest: signed.entryDigest,
+    });
+    expect(verified["problem"]?.code).toBe("entry_id_mismatch");
+  });
+
+  it("returns the verifier's verdict, not entry_id_mismatch, when verification already failed", async () => {
+    // A receipt signed by another key and carrying another idtimestamp: the
+    // verifier refuses it, and that verdict is what the caller needs.
+    const { call, signed } = await laneRegistration(
+      0x0202020202020202n,
+      await jwkSigner("other-log-key.jwk.json"),
+    );
+    await call("check_registration", { entryDigest: signed.entryDigest });
+    const verified = await call("verify_registration", {
+      entryDigest: signed.entryDigest,
+    });
+    expect(verified["problem"]).toBeUndefined();
+    expect((verified["result"] as Structured)["ok"]).toBe(false);
   });
 });
 
@@ -452,7 +553,7 @@ describe("review hardening", () => {
       expect(out["problem"]?.code, p).toBe("invalid_input");
     }
     const acc = await call("verify_registration", {
-      contentHash: "0".repeat(64),
+      entryDigest: "0".repeat(64),
       knownAccumulator: { path: keyFile },
     });
     expect(acc["problem"]).toBeDefined();
@@ -487,7 +588,7 @@ describe("review hardening", () => {
     const hash = "a".repeat(64);
     store.saveStatement(
       {
-        contentHash: hash,
+        entryDigest: hash,
         state: "accepted",
         statusUrl,
         baseUrl: c.baseUrl,
@@ -504,7 +605,7 @@ describe("review hardening", () => {
     );
     store.saveReceipt(hash, new Uint8Array([0xd2]));
     const { call } = await connect({ exchanges: [] });
-    const out = await call("verify_registration", { contentHash: hash });
+    const out = await call("verify_registration", { entryDigest: hash });
     expect(out["problem"]?.code).toBe("signer_unavailable");
     expect(existsSync(path.join(home, "log-key.jwk"))).toBe(false);
   });
@@ -536,7 +637,7 @@ describe("review hardening", () => {
       exchanges: [],
     });
     expect(
-      (await call("check_registration", { contentHash: hash }))["problem"]
+      (await call("check_registration", { entryDigest: hash }))["problem"]
         ?.code,
     ).toBe("corrupt_record");
 
@@ -544,7 +645,7 @@ describe("review hardening", () => {
     const hash2 = "c".repeat(64);
     store.saveStatement(
       {
-        contentHash: hash2,
+        entryDigest: hash2,
         state: "accepted",
         statusUrl,
         baseUrl: c.baseUrl,
@@ -562,7 +663,7 @@ describe("review hardening", () => {
     store.saveReceipt(hash2, new Uint8Array([0xd2]));
     rmSync(store.statementPath(hash2));
     expect(
-      (await call("verify_registration", { contentHash: hash2 }))["problem"]
+      (await call("verify_registration", { entryDigest: hash2 }))["problem"]
         ?.code,
     ).toBe("store_failed");
   });
@@ -578,7 +679,7 @@ describe("review hardening", () => {
     });
     // The replay has nothing for the POST: a network-level failure.
     expect(out["problem"]?.code).toBe("network");
-    const hash = out["problem"].contentHash as string;
+    const hash = out["problem"].entryDigest as string;
     expect(existsSync(out["problem"].statementPath)).toBe(true);
     const record = JSON.parse(
       readFileSync(
@@ -586,7 +687,7 @@ describe("review hardening", () => {
         "utf8",
       ),
     );
-    expect(record).toMatchObject({ state: "signed", contentHash: hash });
+    expect(record).toMatchObject({ state: "signed", entryDigest: hash });
     expect(record.statusUrl).toBeUndefined();
     expect(replay.calls.map((x) => x.method)).toEqual(["POST"]);
 
@@ -597,7 +698,7 @@ describe("review hardening", () => {
       exchanges: [{ ...ex("status-pending"), url: derived }],
     });
     const pending = await again.call("check_registration", {
-      contentHash: hash,
+      entryDigest: hash,
     });
     expect(pending).toMatchObject({ state: "pending" });
     expect(again.replay.calls[0]!.url).toBe(derived);
@@ -608,7 +709,7 @@ describe("review hardening", () => {
     const hash = "d".repeat(64);
     store.saveStatement(
       {
-        contentHash: hash,
+        entryDigest: hash,
         state: "accepted",
         statusUrl,
         baseUrl: c.baseUrl,
@@ -626,7 +727,7 @@ describe("review hardening", () => {
       signer: await jwkSigner(),
       exchanges: [ex("status-pending")],
     });
-    const out = await call("check_registration", { contentHash: hash });
+    const out = await call("check_registration", { entryDigest: hash });
     expect(out).toMatchObject({ state: "pending", stale: true });
   });
 });

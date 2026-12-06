@@ -205,8 +205,11 @@ in it. `test/net/stub-facilitator.ts` stands in for one: it verifies each
 picks canopy's answer accordingly.
 
 `test/fixtures/lane-a-0.5.0/` is real: lane A recordings copied verbatim from
-`@forestrie/mcp-resolve`'s frozen fixtures, used to prove the status, receipt
-and verification path on real bytes. `test/fixtures/synthetic/write-path/` is
+`@forestrie/mcp-resolve`'s frozen fixtures, used to prove the status and
+receipt-URL path on real bytes. Their receipt is a draft -00 receipt, which
+cannot verify under -01, and a -01 capture needs a lane that runs -01; so the
+verify path is tested over a receipt built at run time (`test/net/receipt-01.ts`)
+and served at the recorded URL. `test/fixtures/synthetic/write-path/` is
 synthesised from canopy's source contract (register, prepare,
 pending-delegation, certificate), because recording those needs a live grant
 on a lane. Each directory has a `PROVENANCE.md` and a sha256 `manifest.json`

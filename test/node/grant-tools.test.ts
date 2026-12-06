@@ -27,7 +27,10 @@ import {
   verifyCoseSign1WithParsedKey,
 } from "@forestrie/encoding";
 import { signGrantPayloadWithEs256Pem } from "@forestrie/grant-builder";
-import { decodeForestrieGrantCose } from "@forestrie/receipt-verify";
+import {
+  decodeForestrieGrantCose,
+  grantFieldsInnerHash,
+} from "@forestrie/receipt-verify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { base64ToBytes, bytesToBase64 } from "../../src/core/base64.js";
 import { inspectGrant, statementGrantProblems } from "../../src/core/grant.js";
@@ -200,8 +203,8 @@ describe("issue_grant", () => {
     expect(endpoint.posts).toHaveLength(0);
 
     const grant = base64ToBytes(r["grantBase64"]);
-    const decoded = decodeForestrieGrantCose(grant);
-    const view = inspectGrant(grant);
+    const decoded = await decodeForestrieGrantCose(grant);
+    const view = await inspectGrant(grant);
     expect(toHex(view.grantData)).toBe(toHex(logKeyXY));
     expect(view).toMatchObject({
       logId: pg.childLogId,
@@ -212,13 +215,14 @@ describe("issue_grant", () => {
     });
     expect(decoded.grant.maxHeight).toBe(pg.maxHeight);
 
-    // The COSE payload is sha256(grant v0 CBOR), signed by the authority key.
+    // The COSE payload is the grant's inner hash (ADR-0072 D3), signed by the
+    // authority key.
     const sign1 = decodeCoseSign1(grant)!;
     const grantCbor = (sign1.unprotected as Map<number, unknown>).get(
       -65538,
     ) as Uint8Array;
     expect(toHex(sign1.payloadBstr)).toBe(
-      createHash("sha256").update(grantCbor).digest("hex"),
+      toHex(await grantFieldsInnerHash(grantCbor)),
     );
     const authorityXY = await (await pgSigner()).publicKeyXY();
     expect(
@@ -353,6 +357,35 @@ describe("register_grant, relay mode (no payer configured)", () => {
       readFileSync(authorityGrantPath),
     );
     expect(ledgerLines()).toEqual([]);
+  });
+
+  it("refuses a rootLogId with a non-zero high half before any request", async () => {
+    const { call, endpoint, replay } = await connect();
+    await issue(call);
+    const out = await call("register_grant", {
+      logId: pg.childLogId,
+      rootLogId: `${"0".repeat(31)}1${pg.rootLogId.replace(/-/g, "")}`,
+    });
+    expect(out["problem"]?.code).toBe("invalid_input");
+    expect(endpoint.posts).toEqual([]);
+    expect(replay.calls).toEqual([]);
+  });
+
+  it("sends a padded rootLogId as the dashed UUID, so a UUID retry is not refused", async () => {
+    const { call, endpoint } = await connect();
+    await issue(call);
+    const hex = pg.rootLogId.replace(/-/g, "");
+    const first = await call("register_grant", {
+      logId: pg.childLogId,
+      rootLogId: `${"0".repeat(32)}${hex}`,
+    });
+    expect(first["state"]).toBe("payment_required");
+    const again = await call("register_grant", {
+      logId: pg.childLogId,
+      rootLogId: pg.rootLogId,
+    });
+    expect(again["problem"]).toBeUndefined();
+    expect(endpoint.posts).toHaveLength(2);
   });
 
   it("resumes on a retry carrying X-PAYMENT from the caller's own wallet, and the stub facilitator admits it", async () => {
@@ -845,20 +878,21 @@ describe("register_grant follows an accepted grant to its receipt", () => {
     });
     expect(replay.remaining()).toBe(0);
 
-    // The completed grant: the signed grant plus its receipt and idtimestamp,
-    // and usable for this server's statements.
+    // The completed grant: the signed grant plus its one receipt in the array
+    // at 394 (no idtimestamp: it is the receipt's), and usable for this
+    // server's statements.
     const completed = base64ToBytes(done["grantBase64"]);
     const unprotected = decodeCoseSign1(completed)!.unprotected as Map<
       number,
       unknown
     >;
-    expect(Buffer.from(unprotected.get(396) as Uint8Array)).toEqual(
+    const receipts = unprotected.get(394) as Uint8Array[];
+    expect(receipts).toHaveLength(1);
+    expect(Buffer.from(receipts[0]!)).toEqual(
       Buffer.from(pgBytes("grant-receipt-200.body")),
     );
-    expect(toHex(unprotected.get(-65537) as Uint8Array)).toBe(
-      pg.entryId.slice(0, 16),
-    );
-    const view = inspectGrant(completed);
+    expect(unprotected.has(-65537)).toBe(false);
+    const view = await inspectGrant(completed);
     expect(view.logId).toBe(pg.childLogId);
     expect(statementGrantProblems(view, logKeyXY)).toEqual([]);
 
@@ -884,6 +918,40 @@ describe("register_grant follows an accepted grant to its receipt", () => {
     });
     expect(other["problem"]).toMatchObject({ code: "invalid_input" });
   });
+
+  it.each([
+    {
+      why: "keys out of order (-65539 before -65538)",
+      pair: [0x3a, 0x00, 0x01, 0x00, 0x02, 0x80],
+    },
+    { why: "a float value", pair: [0x01, 0xf9, 0x3e, 0x00] },
+    {
+      why: "a nested map keyed by a byte string",
+      pair: [0x01, 0xa1, 0x41, 0x00, 0x00],
+    },
+  ])(
+    "refuses a supplied grant it could not complete: $why",
+    async ({ pair }) => {
+      const { call, endpoint } = await connect({ gated: false });
+      const issued = await issue(call);
+      // Same grant with one extra unprotected pair listed before -65538.
+      // The lenient inspect accepts it; completeGrant's merge cannot.
+      const good = base64ToBytes(issued["grantBase64"] as string);
+      expect(good[5]).toBe(0xa1);
+      const bad = new Uint8Array([
+        ...good.slice(0, 5),
+        0xa2,
+        ...pair,
+        ...good.slice(6),
+      ]);
+      const posts = endpoint.posts.length;
+      const out = await call("register_grant", {
+        grant: bytesToBase64(bad),
+      });
+      expect(out["problem"]).toMatchObject({ code: "invalid_grant" });
+      expect(endpoint.posts.length).toBe(posts);
+    },
+  );
 });
 
 /* ------------------------------- keys ----------------------------------- */

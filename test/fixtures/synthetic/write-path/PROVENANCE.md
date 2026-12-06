@@ -38,8 +38,9 @@ published test keys: never trust, register, grant to, or sign with them.
 
 - `grant.cose`, `grant-other-key.cose`: Forestrie-Grant credentials,
   untagged COSE Sign1, protected `{1: -7}`, unprotected
-  `{-65538: <grant CBOR>, -65537: <8-byte idtimestamp>}`, payload
-  `sha256(grant CBOR)`, signed by the authority key. The grant is a data-log
+  `{-65538: <grant fields, keys 1 to 6>}`, payload the inner hash of those
+  fields (protocol ADR-0072 D3; no idtimestamp, label -65537 is retired),
+  signed by the authority key. The grant is a data-log
   creation grant: flags byte 3 = 0x03 (GF_CREATE|GF_EXTEND), byte 7 = 0x02
   (GF_DATA_LOG), `logId` 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d under
   `ownerLogId` 9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a, `grantData` the 64-byte x‖y of the
