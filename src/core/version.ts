@@ -17,7 +17,7 @@ export const PACKAGE_VERSION = "0.4.0";
 /** Keep in sync with package.json#dependencies["@forestrie/mcp-verify"] — the
  *  verifier this package composes with. Asserted by
  *  test/core/version.test.ts. */
-export const VERIFIER_VERSION = "0.9.0";
+export const VERIFIER_VERSION = "0.10.0";
 
 /** Keep in sync with package.json#dependencies["@forestrie/mcp-resolve"] —
  *  the resolver this package composes with. Asserted by
